@@ -1,1 +1,7 @@
 Project Proposal LogProof (Grounded Root-Cause Explanations for System Logs).pdf
+
+# Raw datasets (never commit, see Loghub licence)
+data/
+
+# Private project tracker
+track.md
