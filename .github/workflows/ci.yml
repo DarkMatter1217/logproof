@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: logproof
+          POSTGRES_USER: logproof
+          POSTGRES_PASSWORD: logproof
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U logproof -d logproof"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies (locked)
+        run: uv sync --locked --group dev --no-group train
+      - name: Lint
+        run: uv run ruff check src tests scripts
+      - name: Unit tests
+        run: uv run pytest -q
+        env:
+          LOGPROOF_DATABASE_URL: postgresql://logproof:logproof@localhost:5433/logproof
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Docker image
+        run: docker build -t logproof:${{ github.sha }} .
+
+  # Off until AWS is set up. To switch it on, set these repository variables:
+  # AWS_DEPLOY_ENABLED=true, AWS_REGION, ECS_CLUSTER, ECS_SERVICE, and the secret
+  # AWS_DEPLOY_ROLE_ARN (a role GitHub may assume; no access keys are stored).
+  deploy:
+    runs-on: ubuntu-latest
+    needs: [test, secret-scan, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.AWS_DEPLOY_ENABLED == 'true'
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push the image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/logproof
+        run: |
+          docker build -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" .
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+      - name: Roll out the new image and wait until it is healthy
+        run: |
+          aws ecs update-service --cluster "${{ vars.ECS_CLUSTER }}" --service "${{ vars.ECS_SERVICE }}" --force-new-deployment > /dev/null
+          aws ecs wait services-stable --cluster "${{ vars.ECS_CLUSTER }}" --services "${{ vars.ECS_SERVICE }}"
