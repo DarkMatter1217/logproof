@@ -5,3 +5,20 @@ data/
 
 # Private project tracker
 track.md
+
+# Settings with passwords
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Trained models, Drain3 state and the MLflow database are rebuilt by scripts/reproduce.sh
+artifacts/
+mlruns/
+
+# Result sheets that quote raw log lines stay local (Loghub licence: no re-uploading raw logs)
+results/*.csv

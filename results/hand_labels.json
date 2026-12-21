@@ -1,0 +1,580 @@
+[
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_8355257333260028788",
+    "claim": "Although the initial replication appeared successful, the later decision to add all replicas to the invalid set and delete their files suggests the data was deemed untrustworthy or the metadata became inconsistent shortly after storage.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "guessed cause (untrustworthy data, metadata) not in the lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7559182155372013356",
+    "claim": "Approximately 2 hours and 29 minutes after the block was stored, all three replicas were simultaneously marked as invalid.",
+    "cited_line_ids": [
+      6384570,
+      7095696,
+      7095697,
+      7095698
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "actual gap is 1 h 28 min, not 2 h 29 min"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_1995776308554821737",
+    "claim": "This block session indicates a failure because the system initially received and stored three replicas of the block from different DataNodes, only to subsequently mark all three sources as invalid and delete the local files shortly after.",
+    "cited_line_ids": [],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "borderline: 'shortly after' read as deletion after marking (3 minutes)"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7600838121303425850",
+    "claim": "This block session indicates a failure because the system initially accepted and stored the block on three different DataNodes, but shortly thereafter marked all three instances as invalid and proceeded to delete the physical files.",
+    "cited_line_ids": [],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "stored on 3 nodes, marked invalid 4 minutes later, files deleted"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_6760405656632090359",
+    "claim": "The log contains no ERROR or WARN messages.",
+    "cited_line_ids": [
+      9768723,
+      9768725,
+      9768731,
+      9769699,
+      9769706,
+      9769881
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "looked up in the whole session: only INFO lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-5997584741586377879",
+    "claim": "Despite the redundant request warning, the blockMap was successfully updated to include three distinct DataNodes for this block.",
+    "cited_line_ids": [
+      6930455,
+      6930458,
+      6930460
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "the redundant request warning is not in the cited lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7530088662639317478",
+    "claim": "The root cause is likely a metadata inconsistency where the block's file information was lost before the deletion attempt.",
+    "cited_line_ids": [
+      9318281,
+      9334215,
+      9221383,
+      9224684
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "borderline: 'was lost before' and 'root cause' are inferred"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-5997584741586377879",
+    "claim": "Although the final state shows three distinct replicas stored on different hosts, the warning suggests a race condition where at least one replica was added twice or reported completion before others finished.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "race condition is a guess"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_4293869803165350277",
+    "claim": "This block session indicates a failure because the DataNodes that successfully received and stored the block were subsequently marked as invalid, leading to the immediate deletion of the block files from their local storage.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "four nodes stored it, three were marked; deletion was not immediate"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_1861685345377359493",
+    "claim": "The exception specifically indicates an I/O error preventing the completion of the writeBlock operation for this block.",
+    "cited_line_ids": [
+      10420381
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "IOException on writeBlock"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_6760405656632090359",
+    "claim": "All packet responders terminated normally after receiving the full block size.",
+    "cited_line_ids": [
+      9769699,
+      9769706,
+      9769881,
+      9769700,
+      9769707,
+      9769882
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "termination lines come before the received lines; 'normally' and 'full size' not shown"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7889273325166380281",
+    "claim": "Although the DataNode successfully received data packets from two different source ports, the underlying data stream became unreadable just before the write operation completed.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "lines show receiving started, not that packets arrived; the write never completed"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-4421723266407695493",
+    "claim": "This block session appears to be a failure because the system explicitly marks all three replicas of the block as invalid and initiates their deletion shortly after they are added to the storage pool.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "marked invalid three hours after storage, not shortly after"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-5923483924252416926",
+    "claim": "The block session shows a redundant addStoredBlock request warning, indicating that the same node reported the block storage twice within a short timeframe.",
+    "cited_line_ids": [
+      9652640
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "'within a short timeframe' is not shown"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-1858245492825347881",
+    "claim": "The specific exception thrown is java.io.IOException: Could not read from stream.",
+    "cited_line_ids": [
+      10076670
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "exact exception text"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_2034003639939098324",
+    "claim": "The block session shows a DataNode receiving a block from the same IP address as its destination, indicating a potential self-referencing or loop issue in the data transfer path.",
+    "cited_line_ids": [
+      8890818
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "self-reference or loop is a guess"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_6185672903509661741",
+    "claim": "Approximately two hours after storage, the system added all three replicas to an invalidSet.",
+    "cited_line_ids": [
+      8651769,
+      9823368,
+      9823369,
+      9823370
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "06:57 to 08:59, three invalidSet lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-6665269366302509788",
+    "claim": "The block was successfully received and stored on three different DataNodes (10.251.27.63, 10.251.43.21, and 10.251.71.68) as confirmed by the addStoredBlock events.",
+    "cited_line_ids": [
+      7540035,
+      7540045,
+      7542247,
+      7560185
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "borderline: cited lines show four nodes, claim says three"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-5997584741586377879",
+    "claim": "Multiple PacketResponder threads (0, 1, and 2) terminated for this block within a short time window.",
+    "cited_line_ids": [
+      6930237,
+      6930358,
+      6930390
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "three responders within 1 second"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_2029032747879738172",
+    "claim": "This unexpected error is caused by the BlockInfo not being found in the volumeMap.",
+    "cited_line_ids": [
+      6565292
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "stated on the line"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_8704845539004007734",
+    "claim": "Approximately two hours after storage, the system added all three replicas to an invalidSet.",
+    "cited_line_ids": [
+      8765398,
+      9824789,
+      9824790,
+      9824791
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "1 h 48 min is about two hours, three invalidSet lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-914600018232187443",
+    "claim": "The specific exception thrown is java.io.IOException: Could not read from stream.",
+    "cited_line_ids": [
+      10656806
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "exact exception text"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_6760405656632090359",
+    "claim": "The root cause is most likely a temporary network congestion issue or high latency between the DataNodes and the NameNode or other replicas, causing the receiver to wait for data that arrived late rather than being completely lost.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "network congestion is a guess"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_6365979294468262816",
+    "claim": "The logs show that while the DataNodes successfully received and acknowledged the 67MB block, the NameSystem subsequently added every replica location to an invalidSet at 07:56:17.",
+    "cited_line_ids": [],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "sizes, nodes and 07:56:17 match"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7248751754364343204",
+    "claim": "The DataNode received the block from two different source ports before encountering an error.",
+    "cited_line_ids": [
+      8247680,
+      8247687
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "the error is not in the cited lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-221433238572346863",
+    "claim": "The most likely root cause is a network glitch or a transient protocol error where the DataNodes sent an empty packet to signal completion, causing the NameNode's BlockReceiver to close the connection prematurely despite having already received the full payload.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "network glitch and early close are guesses"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-1887378121419850265",
+    "claim": "The session ends with a critical IOException during the writeBlock operation indicating an inability to read from the stream.",
+    "cited_line_ids": [
+      10056445
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "last line of the session is this exception"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-914600018232187443",
+    "claim": "The session ends with a critical failure where the DataNode could not read from the incoming stream.",
+    "cited_line_ids": [
+      10656806
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "last line of the session is this exception"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_2029032747879738172",
+    "claim": "The block session shows a failure because the system explicitly logs an unexpected error during the deletion of the block.",
+    "cited_line_ids": [
+      6565292
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "stated on the line"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_2029032747879738172",
+    "claim": "The sequence of events shows that after receiving the blocks and adding them to the invalidSet, the system attempted to delete the physical files but failed due to missing metadata.",
+    "cited_line_ids": [
+      6547733,
+      6547736,
+      6547752,
+      6557899,
+      6557900,
+      6557901,
+      6561604,
+      6564741,
+      6565292
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "stored, invalidSet, deletes, then the volumeMap error, in that order"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_8253324067484070054",
+    "claim": "The root cause is likely that the NameNode lost track of the block's location in its volume map after marking the replicas as invalid, leading to an \"Unexpected error\" when trying to clean up the data because the BlockInfo was no longer found.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "cause is a guess; volumeMap belongs to the DataNode, not the NameNode"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_3103076086309844818",
+    "claim": "Immediately following the receive attempt, the NameSystem logs an allocation event for the exact same block ID",
+    "cited_line_ids": [
+      10432342,
+      10432524
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "same second, allocation line comes next"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-3919063051210985156",
+    "claim": "This block session indicates a failure because the DataNode received and stored three replicas of the block, yet all three were subsequently marked as invalid and deleted approximately two hours later.",
+    "cited_line_ids": [],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "1 h 45 min is about two hours"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7820947932630164372",
+    "claim": "A warning indicates that the block metadata was missing from the volumeMap during a deletion attempt.",
+    "cited_line_ids": [
+      7419579
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "stated on the line"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-5881205058000209636",
+    "claim": "This behavior often points to a configuration error where the DataNode's IP is incorrectly registered in the NameNode's metadata, causing the system to misidentify the target for block operations.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "configuration error is a guess"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_5305171541731538029",
+    "claim": "Prior to the final error, the system added the block to the invalidSet for all four DataNodes that held copies of it.",
+    "cited_line_ids": [
+      9210536,
+      9210537,
+      9210538,
+      9210539
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "the final error is not in the cited lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-5923483924252416926",
+    "claim": "Node 10.251.126.227:50010 is explicitly flagged for sending a redundant addStoredBlock request for block blk_-5923483924252416926.",
+    "cited_line_ids": [
+      9652640
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "node and block match the redundant request line"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_4293869803165350277",
+    "claim": "The block was successfully received and stored on three different DataNodes (10.250.7.96, 10.251.39.160, and 10.251.214.32) as confirmed by the addStoredBlock events.",
+    "cited_line_ids": [
+      8814193,
+      8814196,
+      8814212
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "three addStoredBlock lines, IPs match"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-2667098508999319871",
+    "claim": "The final failure event at 08:56:41 shows a Connection reset by peer error.",
+    "cited_line_ids": [
+      9793790,
+      9793791
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "time and exception match, last event of the session"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_3103076086309844818",
+    "claim": "This pattern often points to a transient state where the DataNode is attempting to satisfy a request for a block it has just created or is in the process of initializing, rather than retrieving it from another node.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "generic guess about a transient state"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_2380775154966815858",
+    "claim": "The system subsequently marked all three DataNodes (10.250.15.240, 10.251.107.50, and 10.251.110.8) as having an invalid copy of the block.",
+    "cited_line_ids": [
+      9121830,
+      9121831,
+      9121832
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "three invalidSet lines, IPs match"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-221433238572346863",
+    "claim": "The block session shows a successful replication event where three different DataNodes received the same block and registered it in the NameSystem.",
+    "cited_line_ids": [
+      10463602,
+      10463691,
+      10464032,
+      10464172,
+      10464175,
+      10464177
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "three nodes registered the block"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7889273325166380281",
+    "claim": "The failure happened approximately 3 seconds after the last successful packet reception for this block.",
+    "cited_line_ids": [
+      10589999,
+      10590274
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "borderline: 3 seconds is right, but the line shows receiving started, not a successful packet"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-3919063051210985156",
+    "claim": "The block was successfully received and stored on three different DataNodes (10.251.122.79, 10.251.193.175, and 10.251.203.149) shortly after allocation.",
+    "cited_line_ids": [
+      6248597,
+      6248638,
+      6248677,
+      6248985,
+      6249006,
+      6249249,
+      6249307
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "the allocation is not in the cited lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_2029032747879738172",
+    "claim": "Prior to the error, the system added all three replicas of the block (from IPs 10.251.126.227, 10.251.194.102, and 10.251.214.225) to an invalidSet.",
+    "cited_line_ids": [
+      6557899,
+      6557900,
+      6557901
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "the error is not in the cited lines"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_2863764524369957130",
+    "claim": "This block session appears abnormal because the DataNode logs a successful receipt of the block from a source IP, yet the NameSystem immediately follows with an allocation event for the same block ID, suggesting the block was either not previously registered or was re-allocated rather than just being read.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "receipt was only started; the rest is a guess"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-1887378121419850265",
+    "claim": "This block session indicates a failure because the DataNode successfully allocated and began receiving data for the block but ultimately aborted the write operation due to an unhandled I/O exception.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "borderline: the NameSystem allocated the block, and 'unhandled' is not shown"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-5018996758846842155",
+    "claim": "The root cause is likely that the NameNode detected corruption or inconsistency in the stored files on these nodes, triggering an automatic cleanup process where the blocks were moved to an invalid set and subsequently removed from the local disk directories.",
+    "cited_line_ids": [],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "corruption is a guess"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_7627563290325093000",
+    "claim": "The root cause is identified as a 'BlockInfo not found in volumeMap' error occurring during the deletion process.",
+    "cited_line_ids": [
+      7419566
+    ],
+    "supported": true,
+    "labeled_by": "the author",
+    "note": "borderline: the line shows the error; calling it the root cause is loose"
+  },
+  {
+    "model": "qwen3.5:9b",
+    "block_id": "blk_-2096153790507064563",
+    "claim": "The sequence of allocation followed by reception from the same IP suggests a potential local loop or misconfigured replication source.",
+    "cited_line_ids": [
+      6919800,
+      6919714
+    ],
+    "supported": false,
+    "labeled_by": "the author",
+    "note": "loop or misconfiguration is a guess; allocation comes after receiving"
+  }
+]

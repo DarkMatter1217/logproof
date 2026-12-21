@@ -1,0 +1,18 @@
+{
+  "url": "http://localhost:8000",
+  "machine": "Darwin arm64",
+  "Detection only": {
+    "requests": 500,
+    "p50_ms": 3.8444789897766896,
+    "p95_ms": 4.404491353488992,
+    "p99_ms": 5.3197841811925155,
+    "max_ms": 15.560749990982004
+  },
+  "With explanation, model answers cached": {
+    "requests": 100,
+    "p50_ms": 13.205250004830305,
+    "p95_ms": 16.511251796327997,
+    "p99_ms": 25.98027666856074,
+    "max_ms": 35.561166994739324
+  }
+}

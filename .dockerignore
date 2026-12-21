@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+.env
+data
+artifacts
+mlruns
+results
+docs
+tests
+track.md
+*.pdf
+.pytest_cache
+.ruff_cache
+**/__pycache__

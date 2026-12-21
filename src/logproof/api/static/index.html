@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LogProof demo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>LogProof</h1>
+  <p>Failing HDFS sessions, explained with claims that point at the log lines behind them. A rule-based checker hides any claim the lines do not support.</p>
+</header>
+
+<main>
+  <section id="stream-panel">
+    <h2>Replayed log stream</h2>
+    <div id="stream-stats" class="stats">Waiting for the replay worker...</div>
+    <pre id="recent-lines" class="lines"></pre>
+    <h3>Flagged sessions</h3>
+    <ul id="flagged" class="flagged"></ul>
+    <form id="lookup">
+      <input id="block-input" placeholder="or type a block ID, e.g. blk_-1608999687919862906" size="44">
+      <button>Open</button>
+    </form>
+  </section>
+
+  <section id="session-panel">
+    <h2 id="session-title">Pick a flagged session</h2>
+    <div id="session-meta" class="stats"></div>
+    <div class="controls" id="controls" hidden>
+      <label>Variant
+        <select id="variant">
+          <option value="cited_repaired">Cited + checker + repair</option>
+          <option value="cited_checked">Cited + checker</option>
+          <option value="cited">Cited (nothing hidden)</option>
+          <option value="plain">Plain LLM (no citations)</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="show-hidden"> show hidden claims</label>
+      <button id="explain-btn">Explain</button>
+      <span id="explain-status"></span>
+    </div>
+    <ol id="claims" class="claims"></ol>
+    <h3 id="lines-title" hidden>Session lines</h3>
+    <table id="session-lines" class="session-lines"></table>
+  </section>
+</main>
+
+<footer>
+  Data: <a href="https://github.com/logpai/loghub">Loghub</a> HDFS_v1 (Xu et al., SOSP 2009; Zhu et al., ISSRE 2023).
+  <a href="/docs">API docs</a>
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

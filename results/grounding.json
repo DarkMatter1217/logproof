@@ -1,0 +1,168 @@
+{
+  "provider": "ollama",
+  "model": "qwen3.5:9b",
+  "prompt_version": "v1",
+  "sessions": 100,
+  "variants": {
+    "plain": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 0,
+      "claims_generated": 348,
+      "claims_shown": 348,
+      "supported_generated_rate": 0.42528735632183906,
+      "supported_shown_rate": 0.42528735632183906,
+      "unsupported_shown_per_explanation": 2.0,
+      "claims_shown_per_explanation": 3.48,
+      "explanations_with_a_shown_claim": 1.0,
+      "verdicts_generated": {
+        "supported": 148,
+        "unsupported": 199,
+        "unverifiable": 1
+      },
+      "input_tokens_per_explanation": 1793.3,
+      "output_tokens_per_explanation": 145.05,
+      "explanations_timed": 21,
+      "latency_ms_per_timed_explanation": 13909.619047619048,
+      "cost_usd_per_explanation": 0.0,
+      "estimated_true_supported_shown_rate": 0.4441379310344821,
+      "estimated_unsupported_shown_per_explanation": 1.9343999999999986
+    },
+    "cited": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 0,
+      "claims_generated": 377,
+      "claims_shown": 377,
+      "supported_generated_rate": 0.46684350132625996,
+      "supported_shown_rate": 0.46684350132625996,
+      "unsupported_shown_per_explanation": 2.01,
+      "claims_shown_per_explanation": 3.77,
+      "explanations_with_a_shown_claim": 1.0,
+      "verdicts_generated": {
+        "supported": 176,
+        "unsupported": 199,
+        "unverifiable": 2
+      },
+      "input_tokens_per_explanation": 1868.3,
+      "output_tokens_per_explanation": 331.89,
+      "explanations_timed": 22,
+      "latency_ms_per_timed_explanation": 21447.863636363636,
+      "cost_usd_per_explanation": 0.0,
+      "estimated_true_supported_shown_rate": 0.4640848806366044,
+      "estimated_unsupported_shown_per_explanation": 2.0203999999999986
+    },
+    "cited_checked": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 0,
+      "claims_generated": 377,
+      "claims_shown": 176,
+      "supported_generated_rate": 0.46684350132625996,
+      "supported_shown_rate": 1.0,
+      "unsupported_shown_per_explanation": 0.0,
+      "claims_shown_per_explanation": 1.76,
+      "explanations_with_a_shown_claim": 0.88,
+      "verdicts_generated": {
+        "supported": 176,
+        "unsupported": 199,
+        "unverifiable": 2
+      },
+      "input_tokens_per_explanation": 0.0,
+      "output_tokens_per_explanation": 0.0,
+      "explanations_timed": 0,
+      "latency_ms_per_timed_explanation": null,
+      "cost_usd_per_explanation": 0.0,
+      "estimated_true_supported_shown_rate": 0.7199999999999991,
+      "estimated_unsupported_shown_per_explanation": 0.49280000000000124
+    },
+    "cited_repaired": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 22,
+      "claims_generated": 367,
+      "claims_shown": 253,
+      "supported_generated_rate": 0.6893732970027248,
+      "supported_shown_rate": 1.0,
+      "unsupported_shown_per_explanation": 0.0,
+      "claims_shown_per_explanation": 2.53,
+      "explanations_with_a_shown_claim": 0.96,
+      "verdicts_generated": {
+        "supported": 253,
+        "unsupported": 112,
+        "unverifiable": 2
+      },
+      "input_tokens_per_explanation": 2636.53,
+      "output_tokens_per_explanation": 447.74,
+      "explanations_timed": 60,
+      "latency_ms_per_timed_explanation": 26671.816666666666,
+      "cost_usd_per_explanation": 0.0,
+      "estimated_true_supported_shown_rate": 0.7199999999999991,
+      "estimated_unsupported_shown_per_explanation": 0.708400000000002
+    }
+  },
+  "checker_quality": {
+    "n": 50,
+    "labeled_by": [
+      "the author"
+    ],
+    "per_verdict": {
+      "supported": {
+        "n": 25,
+        "labelled_supported_rate": 0.72
+      },
+      "unsupported": {
+        "n": 25,
+        "labelled_supported_rate": 0.24
+      }
+    },
+    "precision": 0.72,
+    "rejection_precision": 0.76,
+    "recall_weighted": 0.7707034728406056,
+    "raw_agreement": 0.74,
+    "precision_range": [
+      0.524230281034417,
+      0.8571632616261843
+    ],
+    "rejection_precision_range": [
+      0.5656994004476144,
+      0.8850384226967326
+    ],
+    "raw_agreement_range": [
+      0.6044657801100008,
+      0.8412862034863261
+    ],
+    "per_variant": {
+      "plain": {
+        "supported_n": 9,
+        "supported_agree": 4,
+        "rejected_n": 8,
+        "rejected_agree": 8
+      },
+      "cited": {
+        "supported_n": 8,
+        "supported_agree": 7,
+        "rejected_n": 9,
+        "rejected_agree": 7
+      },
+      "cited_repaired": {
+        "supported_n": 8,
+        "supported_agree": 7,
+        "rejected_n": 8,
+        "rejected_agree": 4
+      }
+    },
+    "rate": {
+      "supported": 0.72,
+      "unsupported": 0.24
+    },
+    "group_rate": {
+      "supported": 0.72,
+      "not_supported": 0.24
+    }
+  },
+  "price_usd_per_million_tokens": {
+    "input": 0.0,
+    "output": 0.0
+  }
+}

@@ -1,0 +1,95 @@
+# Local stack: Postgres, the API (with the demo page) and the replay worker.
+#
+#   docker compose up -d        # api and demo page on http://localhost:8000
+#
+# The first start downloads HDFS_v1 (187 MB), loads it and trains the detectors
+# (the `setup` service); the API waits for that. Later starts skip it. Copy
+# .env.example to .env to change passwords, the model or the replay rate.
+#
+# The API and worker read trained artifacts from ./artifacts and the raw log
+# from ./data/raw (never copied into the image).
+
+name: logproof
+
+x-app: &app
+  build:
+    context: .
+    target: app
+  image: logproof:local
+  env_file:
+    - path: .env
+      required: false
+  environment: &app-env
+    LOGPROOF_DATABASE_URL: postgresql://logproof:${POSTGRES_PASSWORD:-logproof}@db:5432/logproof
+    LOGPROOF_READER_DATABASE_URL: postgresql://logproof_reader:${READER_PASSWORD:-reader}@db:5432/logproof
+    LOGPROOF_OLLAMA_URL: ${LOGPROOF_OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}
+  volumes:
+    - ./artifacts:/app/artifacts:ro
+    - ./data/raw:/data:ro
+  depends_on:
+    db:
+      condition: service_healthy
+    setup:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: logproof
+      POSTGRES_USER: logproof
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-logproof}
+      READER_PASSWORD: ${READER_PASSWORD:-reader}
+    # Bulk loading 11.2M rows is much faster with these settings.
+    command: >
+      postgres
+      -c shared_buffers=1GB
+      -c work_mem=64MB
+      -c maintenance_work_mem=1GB
+      -c max_wal_size=4GB
+      -c synchronous_commit=off
+    ports:
+      - "127.0.0.1:5433:5432"   # this machine only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./docker/02_reader_role.sh:/docker-entrypoint-initdb.d/02_reader_role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U logproof -d logproof"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  setup:
+    build:
+      context: .
+      target: setup
+    image: logproof-setup:local
+    environment:
+      <<: *app-env
+      LOGPROOF_RAW_DIR: /data
+    volumes:
+      - ./artifacts:/app/artifacts
+      - ./results:/app/results
+      - ./data/raw:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    <<: *app
+    command: ["logproof", "replay", "--rate", "${REPLAY_RATE:-500}"]
+    restart: "no"
+
+volumes:
+  pgdata:
