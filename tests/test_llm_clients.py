@@ -1,12 +1,14 @@
-"""Groq and Cerebras client against a fake HTTP server (no network, no keys)."""
+"""Groq, Cerebras and Bedrock mantle clients against a fake HTTP server (no network, no keys)."""
 
+import base64
 import json
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
 
 from logproof.config import Settings
-from logproof.explain.llm import OpenAICompatClient, make_client
+from logproof.explain.llm import BedrockMantleClient, OpenAICompatClient, make_client
 
 SCHEMA = {"type": "object", "properties": {"claims": {"type": "array"}}, "required": ["claims"]}
 OK_BODY = {"choices": [{"message": {"content": '{"claims": []}'}}],
@@ -95,3 +97,44 @@ def test_make_client_picks_the_provider_and_hides_the_key():
     client = make_client(_settings())
     assert (client.provider, client.model) == ("groq", "test-model")
     assert "gsk-test-secret" not in repr(_settings())
+
+
+def _mantle_settings():
+    return Settings(llm_provider="bedrock-mantle", llm_model="qwen.qwen3-32b", aws_region="us-west-2", _env_file=None)
+
+
+def test_bedrock_mantle_uses_the_regional_endpoint_and_a_fresh_key_per_request():
+    seen = []
+    tokens = iter(["bedrock-api-key-one", "bedrock-api-key-two"])
+
+    def handler(request):
+        seen.append((str(request.url), request.headers["authorization"], json.loads(request.content)["model"]))
+        return httpx.Response(200, json=OK_BODY)
+
+    client = BedrockMantleClient(_mantle_settings(), transport=httpx.MockTransport(handler),
+                                 token_provider=lambda: next(tokens))
+    assert client.provider == "bedrock-mantle"
+    assert client.complete("s", "u", SCHEMA).output_tokens == 30
+    client.complete("s", "u")
+    url = "https://bedrock-mantle.us-west-2.api.aws/v1/chat/completions"
+    assert seen == [(url, "Bearer bedrock-api-key-one", "qwen.qwen3-32b"),
+                    (url, "Bearer bedrock-api-key-two", "qwen.qwen3-32b")]
+
+
+def test_bedrock_mantle_key_is_short_lived_and_hides_the_secret(monkeypatch):
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIDTESTONLY")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret-test-only")
+    monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    header = BedrockMantleClient(_mantle_settings())._auth_headers()["Authorization"]
+    assert header.startswith("Bearer bedrock-api-key-")
+    signed = base64.b64decode(header.removeprefix("Bearer bedrock-api-key-")).decode()
+    query = parse_qs(signed.split("?", 1)[1])
+    assert query["X-Amz-Expires"] == ["3600"]
+    assert "/us-west-2/bedrock/" in query["X-Amz-Credential"][0]
+    assert "secret-test-only" not in signed
+
+
+def test_make_client_picks_bedrock_mantle():
+    client = make_client(_mantle_settings())
+    assert (client.provider, client.model) == ("bedrock-mantle", "qwen.qwen3-32b")

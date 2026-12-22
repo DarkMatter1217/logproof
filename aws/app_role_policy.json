@@ -16,8 +16,16 @@
     {
       "Sid": "CallOneModel",
       "Effect": "Allow",
-      "Action": "bedrock:InvokeModel",
-      "Resource": "__BEDROCK_MODEL_ARN__"
+      "Action": "bedrock-mantle:CreateInference",
+      "Resource": "arn:aws:bedrock-mantle:us-west-2:__ACCOUNT__:project/*",
+      "Condition": {"StringEquals": {"bedrock-mantle:Model": "qwen.qwen3-32b"}}
+    },
+    {
+      "Sid": "UseShortTermKeysOnly",
+      "Effect": "Allow",
+      "Action": "bedrock-mantle:CallWithBearerToken",
+      "Resource": "*",
+      "Condition": {"StringEquals": {"bedrock-mantle:BearerTokenType": "SHORT_TERM"}}
     }
   ]
 }

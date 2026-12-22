@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     results_dir: Path = PROJECT_DIR / "results"
 
     # LLM provider: "ollama" for local development, "groq" or "cerebras" for
-    # their free tiers during development, "bedrock" for final runs.
+    # their free tiers during development, "bedrock" (Converse API) or
+    # "bedrock-mantle" (OpenAI-compatible endpoint) for runs on Amazon Bedrock.
     llm_provider: str = "ollama"
     llm_model: str = "qwen3.5:9b"
     ollama_url: str = "http://localhost:11434"

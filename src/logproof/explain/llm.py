@@ -2,7 +2,8 @@
 
     OllamaClient        local development (free, offline)
     OpenAICompatClient  Groq and Cerebras free tiers during development
-    BedrockClient       final evaluation runs and the live demo (Amazon Bedrock Converse API)
+    BedrockClient       Amazon Bedrock through the Converse API
+    BedrockMantleClient Amazon Bedrock through its OpenAI-compatible endpoint (open models such as Qwen3)
     FakeClient          tests
 
 Every call goes through CachedClient, so the same request is never sent twice
@@ -15,7 +16,9 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Protocol
 
 import httpx
@@ -95,17 +98,23 @@ class OpenAICompatClient:
         key = getattr(settings, f"{provider}_api_key")
         if key is None or not key.get_secret_value():
             raise ValueError(f"set LOGPROOF_{provider.upper()}_API_KEY to use {provider}")
+        self._key = key
+        self._setup(settings, provider, self.ENDPOINTS[provider], transport)
+
+    def _setup(self, settings: Settings, provider: str, url: str, transport: httpx.BaseTransport | None) -> None:
         self.provider = provider
         self.model = settings.llm_model
-        self.url = self.ENDPOINTS[provider]
+        self.url = url
         self.temperature = settings.llm_temperature
         self.seed = settings.llm_seed
-        self._headers = {"Authorization": f"Bearer {key.get_secret_value()}"}
         self._http = httpx.Client(transport=transport, timeout=settings.llm_timeout_s)
+
+    def _auth_headers(self) -> dict:
+        return {"Authorization": f"Bearer {self._key.get_secret_value()}"}
 
     def _post(self, body: dict) -> httpx.Response:
         for attempt in range(self.MAX_RATE_LIMIT_RETRIES + 1):
-            resp = self._http.post(self.url, json=body, headers=self._headers)
+            resp = self._http.post(self.url, json=body, headers=self._auth_headers())
             if resp.status_code != 429 or attempt == self.MAX_RATE_LIMIT_RETRIES:
                 return resp
             wait = min(float(resp.headers.get("retry-after", 2 ** attempt)), 30.0)
@@ -184,6 +193,37 @@ class BedrockClient:
                            output_tokens=usage.get("outputTokens"), latency_ms=latency)
 
 
+class BedrockMantleClient(OpenAICompatClient):
+    """Amazon Bedrock through bedrock-mantle, its OpenAI-compatible endpoint.
+
+    Some models, open ones such as qwen.qwen3-32b among them, are served here
+    with the same chat completions API that Groq and Cerebras use. Each request
+    carries a short-term Bedrock API key signed on this machine with the
+    current AWS credentials. It lasts an hour, so no long-term key exists
+    anywhere, and making it changes nothing in IAM.
+    """
+
+    TOKEN_LIFETIME = timedelta(hours=1)
+
+    def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None,
+                 token_provider: Callable[[], str] | None = None):
+        url = f"https://bedrock-mantle.{settings.aws_region}.api.aws/v1/chat/completions"
+        self._setup(settings, "bedrock-mantle", url, transport)
+        if token_provider is None:
+            from aws_bedrock_token_generator import provide_token
+
+            region = settings.aws_region
+
+            def token_provider() -> str:
+                return provide_token(region=region, expiry=self.TOKEN_LIFETIME)
+        self._token_provider = token_provider
+
+    def _auth_headers(self) -> dict:
+        # A fresh key per request: signing is local and fast, and a long run
+        # never outlives its key or the login behind it.
+        return {"Authorization": f"Bearer {self._token_provider()}"}
+
+
 class FakeClient:
     """Returns scripted answers in order. For tests."""
 
@@ -248,6 +288,8 @@ def make_client(settings: Settings | None = None, conn=None) -> CachedClient:
         inner = OpenAICompatClient(settings, settings.llm_provider)
     elif settings.llm_provider == "bedrock":
         inner = BedrockClient(settings)
+    elif settings.llm_provider == "bedrock-mantle":
+        inner = BedrockMantleClient(settings)
     else:
         raise ValueError(f"unknown LLM provider {settings.llm_provider!r}")
     return CachedClient(inner, conn=conn, settings=settings)

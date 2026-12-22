@@ -4,7 +4,7 @@
 
 Root-cause explanations for system logs, backed by the log lines themselves.
 
-> **Status:** the whole pipeline runs locally with Docker, Postgres and a local LLM (through Ollama). It is not on AWS yet. The files and steps for that are in [aws/README.md](aws/README.md).
+> **Status:** the whole pipeline runs locally with Docker, Postgres and a local LLM (through Ollama). The grounding test has also been run on Amazon Bedrock. The app itself is not on AWS yet. The files and steps for that are in [aws/README.md](aws/README.md).
 
 ## Summary
 
@@ -144,9 +144,32 @@ Tokens and cost per explanation:
 | Cited | 1,868 | 332 | $0 |
 | Repair round, on top of cited | 2,637 | 448 | $0 |
 
-All cited answers were valid JSON on the first try. In the repair round, 22 answers needed a logged retry and then were valid too. The dollar cost on Amazon Bedrock will be measured with the first 20 runs there.
+All cited answers were valid JSON on the first try. In the repair round, 22 answers needed a logged retry and then were valid too. For the cost on Amazon Bedrock, see the next section.
 
 **The labels.** I labelled the 50 claims. I also built the checker, so a second person labelling them would be stronger evidence. The rule used is in [labelling_rule.md](results/labelling_rule.md) and every label is in [hand_labels.json](results/hand_labels.json). The full report is in [grounding.md](results/grounding.md).
+
+### The same test on Amazon Bedrock
+
+I ran the same 100 sessions again on Amazon Bedrock, with Qwen3 32B, a larger but one generation older model from the same Qwen family. Nothing else changed: same prompts, same frozen checker, same sessions. My 50 labels are for `qwen3.5:9b` claims, so the numbers below are the checker's verdicts only, without the label correction.
+
+| | `qwen3.5:9b` on the laptop | Qwen3 32B on Bedrock |
+|---|---|---|
+| Cited claims the checker accepts | 46.7% | 79.4% |
+| Unsupported claims per cited explanation, by the checker | 2.01 | 0.96 |
+| Claims shown after the checker | 1.76 | 3.71 |
+| Explanations that still show a claim | 88% | 99% |
+| Claims shown after the checker and repair | 2.53 | 4.19 |
+| Repair answers that needed a retry | 22 | 0 |
+| Time for a cited answer | 21 s | 1.3 s |
+| Cost of one explanation (cited answer plus repair) | $0, on the laptop | about $0.0008 |
+
+What this shows:
+
+- **Qwen3 32B cites better.** Far more of its cited claims match the lines they point to, so the checker hides fewer of them and a reader sees about twice as many claims.
+- **Most of the gain is in cited claims.** Without citations, Qwen3 32B did only a little better (47.0% accepted against 42.5%).
+- **Accepted is still not the same as true.** On the small model's claims the checker was right 72% of the time when it accepted one. That rate may be different for this model, and only labelling a sample of its claims would show it.
+
+The cost uses $0.15 per million input tokens and $0.60 per million output tokens. All 100 sessions in four variants cost about $0.11. The full report is in [bedrock/grounding.md](results/bedrock/grounding.md).
 
 ### API speed (FR11)
 
@@ -191,6 +214,16 @@ To rebuild the result tables:
 ./scripts/reproduce.sh --llm    # also the 100-session grounding run (about an hour and a half on a laptop)
 ```
 
+To run the grounding test on Amazon Bedrock instead (needs an AWS login with Bedrock access, about $0.11 for 100 sessions):
+
+```bash
+export LOGPROOF_LLM_PROVIDER=bedrock-mantle LOGPROOF_LLM_MODEL=qwen.qwen3-32b LOGPROOF_AWS_REGION=us-west-2
+export LOGPROOF_LLM_PRICE_INPUT_PER_MTOK=0.15 LOGPROOF_LLM_PRICE_OUTPUT_PER_MTOK=0.60 LOGPROOF_RESULTS_DIR=results/bedrock
+uv run logproof evaluate --n 100
+```
+
+No key is stored anywhere: each request gets a short-term key, made from your AWS login, that lasts an hour.
+
 On a clean copy of this repo, the first script gave exactly the same row counts and detection scores. The grounding numbers will come out close but not identical, because the model does not always give the same answer twice, even with a fixed seed. A saved label is only used when the model writes exactly the same claim again. The speed numbers come from `logproof replay --rate 0` and `scripts/benchmark_api.py`.
 
 Loading the data again empties the tables first, including stored explanations and labels. Model answers stay in the cache, so `logproof evaluate --n 100` followed by `logproof import-labels results/hand_labels.json` and `logproof report` brings them back in seconds. I tested this in an empty database and got the same grounding tables, apart from the time column.
@@ -229,13 +262,14 @@ Metrics are also printed in CloudWatch Embedded Metric Format, so on AWS they be
 
 - No passwords or keys are in the repo. Settings come from `.env`, which git ignores, and a secret scan runs in CI.
 - The checker reads evidence lines as a separate Postgres user that can only read.
-- On AWS the service gets one role with three permissions, listed in [app_role_policy.json](aws/app_role_policy.json):
+- On AWS the service gets one role with four permissions, listed in [app_role_policy.json](aws/app_role_policy.json):
 
 | Permission | On what | Why |
 |---|---|---|
 | `s3:ListBucket` | the project bucket | Find the raw log and trained files |
 | `s3:GetObject` | the project bucket | Read them |
-| `bedrock:InvokeModel` | one model | Write explanations |
+| `bedrock-mantle:CreateInference` | Qwen3 32B in `us-west-2` only | Write explanations |
+| `bedrock-mantle:CallWithBearerToken` | short-term keys only | Use the hour-long key each request signs |
 
 The role cannot write to S3, call any other model or change anything in the account. The $5 a month budget alert and the script that stops idle services are in [aws/](aws/README.md).
 
@@ -269,7 +303,7 @@ The role cannot write to S3, call any other model or change anything in the acco
 - **Plain explanations get the benefit of the doubt.** They are checked against the whole session, which is easier to pass than checking cited lines.
 - **The API has no login.** It is meant for a laptop or a short demo, not for the open internet.
 - **One dataset.** Everything here is HDFS_v1. Most detection numbers are high because the dataset is repetitive, as shown above.
-- **One local model.** The numbers above come from `qwen3.5:9b` on Ollama. The planned runs on Amazon Bedrock may differ.
+- **Labels for one model only.** The corrected numbers come from `qwen3.5:9b` on Ollama. Qwen3 32B on Amazon Bedrock was only graded by the checker.
 - **The template check covers common lines only.** I checked 200 random lines (FR2) and all were correct, but they hit only 10 of the 52 templates ([summary](results/handcheck_200_summary.md)).
 
 ## Dataset

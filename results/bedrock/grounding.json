@@ -1,0 +1,101 @@
+{
+  "provider": "bedrock-mantle",
+  "model": "qwen.qwen3-32b",
+  "prompt_version": "v1",
+  "sessions": 100,
+  "variants": {
+    "plain": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 0,
+      "claims_generated": 411,
+      "claims_shown": 411,
+      "supported_generated_rate": 0.46958637469586373,
+      "supported_shown_rate": 0.46958637469586373,
+      "unsupported_shown_per_explanation": 2.18,
+      "claims_shown_per_explanation": 4.11,
+      "explanations_with_a_shown_claim": 1.0,
+      "verdicts_generated": {
+        "supported": 193,
+        "unsupported": 217,
+        "unverifiable": 1
+      },
+      "input_tokens_per_explanation": 1790.98,
+      "output_tokens_per_explanation": 138.86,
+      "explanations_timed": 80,
+      "latency_ms_per_timed_explanation": 848.0125,
+      "cost_usd_per_explanation": 0.000351963
+    },
+    "cited": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 0,
+      "claims_generated": 467,
+      "claims_shown": 467,
+      "supported_generated_rate": 0.7944325481798715,
+      "supported_shown_rate": 0.7944325481798715,
+      "unsupported_shown_per_explanation": 0.96,
+      "claims_shown_per_explanation": 4.67,
+      "explanations_with_a_shown_claim": 1.0,
+      "verdicts_generated": {
+        "supported": 371,
+        "unsupported": 88,
+        "unverifiable": 8
+      },
+      "input_tokens_per_explanation": 1865.98,
+      "output_tokens_per_explanation": 394.1,
+      "explanations_timed": 80,
+      "latency_ms_per_timed_explanation": 1299.4,
+      "cost_usd_per_explanation": 0.0005163570000000002
+    },
+    "cited_checked": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 0,
+      "claims_generated": 467,
+      "claims_shown": 371,
+      "supported_generated_rate": 0.7944325481798715,
+      "supported_shown_rate": 1.0,
+      "unsupported_shown_per_explanation": 0.0,
+      "claims_shown_per_explanation": 3.71,
+      "explanations_with_a_shown_claim": 0.99,
+      "verdicts_generated": {
+        "supported": 371,
+        "unsupported": 88,
+        "unverifiable": 8
+      },
+      "input_tokens_per_explanation": 0.0,
+      "output_tokens_per_explanation": 0.0,
+      "explanations_timed": 0,
+      "latency_ms_per_timed_explanation": null,
+      "cost_usd_per_explanation": 0.0
+    },
+    "cited_repaired": {
+      "explanations": 100,
+      "valid_json_rate": 1.0,
+      "explanations_with_retry": 0,
+      "claims_generated": 466,
+      "claims_shown": 419,
+      "supported_generated_rate": 0.8991416309012875,
+      "supported_shown_rate": 1.0,
+      "unsupported_shown_per_explanation": 0.0,
+      "claims_shown_per_explanation": 4.19,
+      "explanations_with_a_shown_claim": 1.0,
+      "verdicts_generated": {
+        "supported": 419,
+        "unsupported": 42,
+        "unverifiable": 5
+      },
+      "input_tokens_per_explanation": 1408.06,
+      "output_tokens_per_explanation": 81.6,
+      "explanations_timed": 52,
+      "latency_ms_per_timed_explanation": 535.5384615384615,
+      "cost_usd_per_explanation": 0.00026016900000000004
+    }
+  },
+  "checker_quality": null,
+  "price_usd_per_million_tokens": {
+    "input": 0.15,
+    "output": 0.6
+  }
+}
