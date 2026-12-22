@@ -16,7 +16,7 @@ from logproof.explain.explainer import (
     parse_claims,
     save_explanations,
 )
-from logproof.explain.llm import BedrockClient, CachedClient, FakeClient
+from logproof.explain.llm import CachedClient, FakeClient
 from logproof.explain.prompts import render_session, split_sentences
 
 LINES = [
@@ -93,21 +93,6 @@ def test_invalid_json_is_retried_and_logged():
     assert out["cited"].retries == 1
     assert out["cited"].valid_json
     assert "could not be used" in fake.calls[2][1]
-
-
-def test_bedrock_client_forces_the_schema_tool():
-    class Stub:
-        def converse(self, **kwargs):
-            self.kwargs = kwargs
-            return {"output": {"message": {"content": [{"toolUse": {"input": {"claims": []}}}]}},
-                    "usage": {"inputTokens": 10, "outputTokens": 3}}
-
-    stub = Stub()
-    client = BedrockClient(Settings(llm_model="some-model"), client=stub)
-    resp = client.complete("sys", "user", {"type": "object"})
-    assert json.loads(resp.text) == {"claims": []}
-    assert stub.kwargs["toolConfig"]["toolChoice"] == {"tool": {"name": "submit"}}
-    assert resp.input_tokens == 10
 
 
 # Saving explanations never loses evaluation rows or hand labels (needs Postgres).

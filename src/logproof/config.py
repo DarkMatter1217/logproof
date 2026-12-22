@@ -5,7 +5,6 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The project root that holds pyproject.toml
@@ -38,9 +37,8 @@ class Settings(BaseSettings):
     artifacts_uri: str | None = None
     results_dir: Path = PROJECT_DIR / "results"
 
-    # LLM provider: "ollama" for local development, "groq" or "cerebras" for
-    # their free tiers during development, "bedrock" (Converse API) or
-    # "bedrock-mantle" (OpenAI-compatible endpoint) for runs on Amazon Bedrock.
+    # LLM provider: "ollama" for local development, "bedrock-mantle" for runs
+    # on Amazon Bedrock (its OpenAI-compatible endpoint).
     llm_provider: str = "ollama"
     llm_model: str = "qwen3.5:9b"
     ollama_url: str = "http://localhost:11434"
@@ -48,12 +46,9 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
     llm_seed: int = 7
     llm_timeout_s: float = 300.0
-    # API keys come from the environment or .env, never from the repo.
-    groq_api_key: SecretStr | None = None
-    cerebras_api_key: SecretStr | None = None
     # US dollars per million tokens, used only for the cost column of the
     # grounding report. Copy them from the provider's price page on the day of
-    # the run. 0 means free (local Ollama, free tiers).
+    # the run. 0 means free (local Ollama).
     llm_price_input_per_mtok: float = 0.0
     llm_price_output_per_mtok: float = 0.0
 
