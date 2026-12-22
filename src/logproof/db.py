@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from pathlib import Path
-
 import psycopg
 
 from logproof.config import DEFAULT_DATABASE_URL, DEFAULT_READER_DATABASE_URL, PROJECT_DIR, get_settings
 
 
-def connect(url: str | None = None, **kwargs) -> psycopg.Connection:
-    return psycopg.connect(url or get_settings().database_url, **kwargs)
+def connect() -> psycopg.Connection:
+    return psycopg.connect(get_settings().database_url)
 
 
 def reader_url() -> str:
@@ -31,15 +28,6 @@ def connect_reader() -> psycopg.Connection:
     return conn
 
 
-@contextmanager
-def transaction(url: str | None = None):
-    with connect(url) as conn:
-        with conn.cursor() as cur:
-            yield cur
-        conn.commit()
-
-
-def apply_schema(conn: psycopg.Connection, path: Path | None = None) -> None:
-    sql = (path or PROJECT_DIR / "sql" / "schema.sql").read_text()
-    conn.execute(sql)
+def apply_schema(conn: psycopg.Connection) -> None:
+    conn.execute((PROJECT_DIR / "sql" / "schema.sql").read_text())
     conn.commit()

@@ -39,7 +39,7 @@ def ingest(limit: int = typer.Option(None, help="Only load the first N lines (fo
 @app.command()
 def queries() -> None:
     """Run the documented SQL queries in sql/queries.sql and save their output (FR3)."""
-    from logproof.sqlreport import run_queries
+    from logproof.reports import run_queries
 
     typer.echo(f"written to {run_queries()}")
 
@@ -47,7 +47,7 @@ def queries() -> None:
 @app.command()
 def handcheck(n: int = 200) -> None:
     """Make the sheet for hand-checking N random lines against their templates (FR2)."""
-    from logproof.sqlreport import write_handcheck_sheet
+    from logproof.reports import write_handcheck_sheet
 
     typer.echo(f"written to {write_handcheck_sheet(n)}")
 
@@ -80,14 +80,13 @@ def evaluate(
 def report() -> None:
     """Recompute results/grounding.md from stored explanations and hand labels."""
     from logproof.config import get_settings
-    from logproof.evaluate import compute_metrics
+    from logproof.evaluate import compute_metrics, write_grounding_report
     from logproof.explain.llm import make_client
 
     settings = get_settings()
     blocks = json.loads((settings.results_dir / "eval_sessions.json").read_text())
     client = make_client(settings)
-    compute_metrics(client.provider, client.model, blocks)
-    typer.echo(f"written to {settings.results_dir / 'grounding.md'}")
+    typer.echo(f"written to {write_grounding_report(compute_metrics(client.provider, client.model, blocks))}")
 
 
 @app.command("label-sheet")
@@ -127,7 +126,7 @@ def replay(
            "mean_decision_ms": round(stats.mean_decision_ms, 4)}
     typer.echo(json.dumps(out, indent=2))
     if start == 1 and limit is None:
-        from logproof.streamreport import write_stream_report
+        from logproof.reports import write_stream_report
 
         typer.echo(f"written to {write_stream_report(out, idle_seconds, rate)}")
 

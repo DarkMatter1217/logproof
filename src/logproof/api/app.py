@@ -163,6 +163,9 @@ def health():
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 def analyze(req: AnalyzeRequest):
+    def wanted(flagged: bool) -> bool:
+        return req.explain == "always" or (req.explain == "if_flagged" and flagged)
+
     detector = load_detector()
     results: list[SessionResult] = []
     note = None
@@ -177,7 +180,7 @@ def analyze(req: AnalyzeRequest):
             score, flagged = detector.score(seq)
             res = SessionResult(block_id=req.block_id, n_lines=n_lines, anomaly_score=score, flagged=flagged,
                                 label="Anomaly" if is_anomaly else "Normal")
-            if req.explain == "always" or (req.explain == "if_flagged" and flagged):
+            if wanted(flagged):
                 with connect_reader() as reader:
                     lines = fetch_session(reader, req.block_id)
                 res.explanation = _explain(conn, req.block_id, lines, req.variant, persist=True)
@@ -187,16 +190,16 @@ def analyze(req: AnalyzeRequest):
             groups: dict[str, list] = defaultdict(list)
             for i, raw in enumerate(req.lines, start=1):
                 try:
-                    groups_line = parse_line(i, raw)
+                    line = parse_line(i, raw)
                 except ParseError as exc:
                     raise HTTPException(422, str(exc)) from exc
-                groups[groups_line.block_id].append(groups_line)
+                groups[line.block_id].append(line)
             note = "Line IDs are positions in the submitted list (1-based), not positions in HDFS.log."
             for block_id, parsed in groups.items():
                 seq = [miner.match(ln.content) for ln in parsed]
                 score, flagged = detector.score(seq)
                 res = SessionResult(block_id=block_id, n_lines=len(parsed), anomaly_score=score, flagged=flagged)
-                if req.explain == "always" or (req.explain == "if_flagged" and flagged):
+                if wanted(flagged):
                     lines = [EvidenceLine(ln.line_id, ln.ts, ln.level, ln.component, ln.content) for ln in parsed]
                     res.explanation = _explain(conn, block_id, lines, req.variant, persist=False)
                 results.append(res)

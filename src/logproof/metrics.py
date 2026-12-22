@@ -18,7 +18,7 @@ NAMESPACE = "LogProof"
 _lock = threading.Lock()
 _latencies: deque[float] = deque(maxlen=5000)
 _counters: dict[str, float] = {"requests": 0, "errors": 0, "llm_input_tokens": 0, "llm_output_tokens": 0,
-                               "claims_shown": 0, "claims_unsupported_generated": 0, "claims_generated": 0}
+                               "claims_unsupported_generated": 0, "claims_generated": 0}
 
 
 def emit(metrics: dict[str, float], dimensions: dict[str, str] | None = None, units: dict[str, str] | None = None) -> None:

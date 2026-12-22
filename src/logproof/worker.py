@@ -31,6 +31,7 @@ from logproof.replay import iter_raw_lines, replay
 from logproof.templates import load_miner
 
 log = logging.getLogger(__name__)
+FLUSH_EVERY = 2000  # lines between database writes
 
 
 @dataclass
@@ -59,7 +60,7 @@ class WorkerStats:
 
 
 def run_worker(rate: float = 500.0, start: int = 1, limit: int | None = None,
-               idle_seconds: float = 120.0, flush_every: int = 2000, reset: bool = True) -> WorkerStats:
+               idle_seconds: float = 120.0) -> WorkerStats:
     settings = get_settings()
     miner = load_miner(ensure_local(settings.drain_state_path))
     detector = load_detector()
@@ -73,8 +74,7 @@ def run_worker(rate: float = 500.0, start: int = 1, limit: int | None = None,
     last_line_id = None
 
     with connect() as conn:
-        if reset:
-            conn.execute("TRUNCATE stream_sessions")
+        conn.execute("TRUNCATE stream_sessions")
         conn.execute(
             "INSERT INTO stream_status (id, running, rate_target) VALUES (1, true, %s) "
             "ON CONFLICT (id) DO UPDATE SET running = true, lines_read = 0, sessions_closed = 0, "
@@ -138,7 +138,7 @@ def run_worker(rate: float = 500.0, start: int = 1, limit: int | None = None,
                 sess.last_line_id, sess.last_ts = line_id, line.ts
                 sess.templates.append(template_id)
                 stats.lines += 1
-                if stats.lines % flush_every == 0:
+                if stats.lines % FLUSH_EVERY == 0:
                     cutoff = current_ts - idle
                     quiet = [b for b, s in open_sessions.items() if s.last_ts < cutoff]
                     close_many([(b, open_sessions.pop(b)) for b in quiet])

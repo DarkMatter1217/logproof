@@ -29,6 +29,7 @@ from logproof.explain.explainer import (
 )
 from logproof.explain.llm import make_client
 from logproof.explain.prompts import PROMPT_VERSION, render_line
+from logproof.reports import refuse_to_overwrite_filled
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +80,9 @@ def run_evaluation(n: int = 100, detector: str = "decision_tree") -> dict:
             log.info("[%d/%d] %s: %s (%.0f s elapsed)", i, n, block_id,
                      ", ".join(f"{v}={sum(c.kept for c in e.claims)}/{len(e.claims)}" for v, e in out.items()),
                      elapsed)
-    return compute_metrics(client.provider, client.model, blocks)
+    m = compute_metrics(client.provider, client.model, blocks)
+    write_grounding_report(m)
+    return m
 
 
 def _load_claims(conn, model: str, blocks: list[str]) -> list[dict]:
@@ -224,7 +227,6 @@ def compute_metrics(provider: str, model: str, blocks: list[str]) -> dict:
             metrics["estimated_true_supported_shown_rate"] = sum(really) / len(shown) if shown else 0
             metrics["estimated_unsupported_shown_per_explanation"] = sum(1 - x for x in really) / n_exp
         out["variants"][variant] = metrics
-    write_grounding_report(out)
     return out
 
 
@@ -331,14 +333,6 @@ def write_grounding_report(m: dict) -> Path:
 
 
 LABEL_COLUMN = "supported (yes/no)"
-
-
-def refuse_to_overwrite_filled(path: Path, column: str) -> None:
-    """Stop before a sheet that someone has filled in is replaced by a blank one."""
-    if path.exists():
-        with path.open(newline="") as handle:
-            if any((row.get(column) or "").strip() for row in csv.DictReader(handle)):
-                raise FileExistsError(f"{path} is already filled in; move it away first to make a new sheet")
 
 
 def write_label_sheet(n: int = 50) -> Path:

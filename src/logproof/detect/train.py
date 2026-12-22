@@ -22,7 +22,7 @@ from logproof.detect.features import (
     chronological_split,
     load_sessions,
     random_split,
-    seen_in_training_share,
+    unseen_in_training,
 )
 from logproof.detect.models import anomaly_score, build_models
 
@@ -113,9 +113,8 @@ def run_training(train_ratio: float = 0.5, only: list[str] | None = None) -> tup
         conn.commit()
         for split_name, (train, test) in splits.items():
             _save_split(conn, split_name, data, train, test)
-            seen = seen_in_training_share(data.X, train, test)
-            train_vectors = {row.tobytes() for row in data.X[train]}
-            unseen = np.array([row.tobytes() not in train_vectors for row in data.X[test]])
+            unseen = unseen_in_training(data.X, train, test)
+            seen = float((~unseen).mean())
             split_info[split_name] = {
                 "train": len(train),
                 "test": len(test),

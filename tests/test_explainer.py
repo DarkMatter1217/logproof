@@ -1,11 +1,21 @@
+"""Explainer: prompts, parsing, repair and caching (fake LLM, no network), and saving explanations (needs Postgres)."""
+
 import json
 from datetime import datetime
 
 import pytest
 
-from logproof.check.checker import EvidenceLine
+from logproof.check.checker import CheckResult, EvidenceLine
 from logproof.config import Settings
-from logproof.explain.explainer import Explainer, InvalidOutput, parse_claims
+from logproof.explain.explainer import (
+    Claim,
+    Explainer,
+    Explanation,
+    HandLabelsInTheWay,
+    InvalidOutput,
+    parse_claims,
+    save_explanations,
+)
 from logproof.explain.llm import BedrockClient, CachedClient, FakeClient
 from logproof.explain.prompts import render_session, split_sentences
 
@@ -98,3 +108,39 @@ def test_bedrock_client_forces_the_schema_tool():
     assert json.loads(resp.text) == {"claims": []}
     assert stub.kwargs["toolConfig"]["toolChoice"] == {"tool": {"name": "submit"}}
     assert resp.input_tokens == 10
+
+
+# Saving explanations never loses evaluation rows or hand labels (needs Postgres).
+
+
+def _out(text):
+    exp = Explanation("blk_1", "cited", "fake", "fake-model", raw_output=text, valid_json=True, retries=0,
+                      claims=[Claim(text, [1], CheckResult("supported"))])
+    return {"cited": exp}
+
+
+def _stored_claims(conn):
+    return [r[0] for r in conn.execute("SELECT claim FROM claims ORDER BY claim_id")]
+
+
+def test_replace_swaps_an_unlabelled_row(pg_schema):
+    save_explanations(pg_schema, _out("first"))
+    save_explanations(pg_schema, _out("second"))
+    assert _stored_claims(pg_schema) == ["second"]
+
+
+def test_api_mode_keeps_the_stored_row(pg_schema):
+    save_explanations(pg_schema, _out("evaluation"))
+    assert save_explanations(pg_schema, _out("demo"), replace=False) == {}
+    assert _stored_claims(pg_schema) == ["evaluation"]
+
+
+def test_replace_refuses_to_delete_hand_labels(pg_schema):
+    save_explanations(pg_schema, _out("labelled"))
+    claim_id = pg_schema.execute("SELECT claim_id FROM claims").fetchone()[0]
+    pg_schema.execute("INSERT INTO hand_labels (claim_id, supported, labeled_by) VALUES (%s, true, 'tester')", (claim_id,))
+    pg_schema.commit()
+    with pytest.raises(HandLabelsInTheWay):
+        save_explanations(pg_schema, _out("rerun"))
+    assert _stored_claims(pg_schema) == ["labelled"]
+    assert pg_schema.execute("SELECT count(*) FROM hand_labels").fetchone()[0] == 1

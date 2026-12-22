@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from logproof.db import connect
+from logproof.detect.models import count_vectors
 
 
 @dataclass
@@ -27,11 +28,7 @@ def load_sessions() -> SessionData:
         rows = conn.execute(
             "SELECT block_id, first_ts, first_line_id, is_anomaly, event_seq FROM sessions"
         ).fetchall()
-    col = {t: i for i, t in enumerate(template_ids)}
-    X = np.zeros((len(rows), len(template_ids)), dtype=np.float32)
-    for i, (_, _, _, _, seq) in enumerate(rows):
-        for t in seq:
-            X[i, col[t]] += 1
+    X = count_vectors([seq for *_, seq in rows], template_ids)
     frame = pd.DataFrame(rows, columns=["block_id", "first_ts", "first_line_id", "is_anomaly", "event_seq"])
     return SessionData(
         block_ids=frame.block_id.to_numpy(),
@@ -68,13 +65,12 @@ def random_split(data: SessionData, train_ratio: float, seed: int) -> tuple[np.n
     return np.sort(np.concatenate(train)), np.sort(np.concatenate(test))
 
 
-def seen_in_training_share(X: np.ndarray, train: np.ndarray, test: np.ndarray) -> float:
-    """Share of test sessions whose exact count vector also appears in training.
+def unseen_in_training(X: np.ndarray, train: np.ndarray, test: np.ndarray) -> np.ndarray:
+    """For each test session: True if its exact count vector never appears in training.
 
-    A high share means the test set mostly repeats what the model has already
-    seen, which makes scores look better than they are (the leakage the
-    protocol study points out for random splits on HDFS).
+    When few test sessions are unseen, the test set mostly repeats what the
+    model has already seen, which makes scores look better than they are (the
+    leakage the protocol study points out for random splits on HDFS).
     """
     seen = {row.tobytes() for row in X[train]}
-    hits = sum(row.tobytes() in seen for row in X[test])
-    return hits / max(len(test), 1)
+    return np.array([row.tobytes() not in seen for row in X[test]])

@@ -1,11 +1,14 @@
-"""Metric maths of the grounding report, on hand-made rows (no database)."""
+"""Grounding report maths on hand-made rows (no database), and hand labels (some tests need Postgres)."""
 
+import csv
 from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
 
 from logproof import evaluate
+from logproof.check.checker import CheckResult
+from logproof.explain.explainer import Claim, Explanation, save_explanations
 
 
 def _row(eid, variant, cid, verdict, kept, human=None):
@@ -53,7 +56,6 @@ def _metrics(monkeypatch, rows, tmp_path=None):
     monkeypatch.setattr(evaluate, "get_settings", lambda: settings)
     monkeypatch.setattr(evaluate, "connect", lambda: nullcontext(None))
     monkeypatch.setattr(evaluate, "_load_claims", lambda conn, model, blocks: rows)
-    monkeypatch.setattr(evaluate, "write_grounding_report", lambda m: None)
     return evaluate.compute_metrics("fake", "fake-model", ["blk_1"])
 
 
@@ -72,9 +74,9 @@ def test_estimates_correct_the_checker_with_hand_labels(monkeypatch):
 
 
 def test_report_shows_the_corrected_columns(monkeypatch, tmp_path):
-    real_report = evaluate.write_grounding_report
     m = _metrics(monkeypatch, ROWS, tmp_path)
-    text = real_report(m).read_text()
+    assert not list(tmp_path.iterdir())  # computing the numbers writes nothing
+    text = evaluate.write_grounding_report(m).read_text()
     assert "Estimated unsupported shown per explanation" in text
     assert "| Plain LLM (no citations) | 50.0% | 75.0% | 1.00 |" in text
     assert "$0.00020 |" in text and "$1 per million input tokens" in text
@@ -82,22 +84,20 @@ def test_report_shows_the_corrected_columns(monkeypatch, tmp_path):
 
 
 def test_cached_answers_do_not_pull_the_llm_time_down(monkeypatch, tmp_path):
-    real_report = evaluate.write_grounding_report
     cached = {**_row(5, "plain", 10, "supported", True), "latency_ms": 0}
     m = _metrics(monkeypatch, [*ROWS, cached], tmp_path)
     assert m["variants"]["plain"]["explanations"] == 2
     assert m["variants"]["plain"]["explanations_timed"] == 1
     assert m["variants"]["plain"]["latency_ms_per_timed_explanation"] == 1000
-    assert "| 1.0 s (1) |" in real_report(m).read_text()
+    assert "| 1.0 s (1) |" in evaluate.write_grounding_report(m).read_text()
 
 
 def test_variant_without_its_own_call_has_no_time(monkeypatch, tmp_path):
-    real_report = evaluate.write_grounding_report
     own = {"cited_checked": {"latency_ms": 0, "input_tokens": 0, "output_tokens": 0}, "cited": {"latency_ms": 0}}
     rows = [{**r, **own.get(r["variant"], {})} for r in ROWS]
     m = _metrics(monkeypatch, rows, tmp_path)
     assert m["variants"]["cited_checked"]["latency_ms_per_timed_explanation"] is None
-    text = real_report(m).read_text()
+    text = evaluate.write_grounding_report(m).read_text()
     assert "| Cited + checker | 1 | 0 | 1 | 100.0% | 0 | 0 | 0 | no extra call |" in text
     assert "| Cited (all claims shown) | 1 | 0 | 1 | 100.0% | 0 | 100 | 50 | all cached |" in text
 
@@ -115,3 +115,52 @@ def test_agreement_per_variant_counts_both_groups():
     assert per["plain"] == {"supported_n": 1, "supported_agree": 1, "rejected_n": 1, "rejected_agree": 1}
     assert per["cited"] == {"supported_n": 1, "supported_agree": 1, "rejected_n": 1, "rejected_agree": 0}
     assert per["cited_repaired"]["supported_n"] == 0
+
+
+# Labels follow the claim text, not its ID, and filled sheets are never overwritten.
+
+
+def _save(conn, block, texts):
+    claims = [Claim(t, [5], CheckResult("supported")) for t in texts]
+    save_explanations(conn, {"cited": Explanation(block, "cited", "fake", evaluate.get_settings().llm_model, "raw", True, 0, claims)})
+
+
+def _sheet(path, rows):
+    with path.open("w", newline="") as handle:
+        w = csv.writer(handle)
+        w.writerow(["claim_id", "block_id", "claim", "cited_line_ids", "evidence_lines", evaluate.LABEL_COLUMN, "note"])
+        w.writerows(rows)
+
+
+def test_labels_land_on_the_right_claim_when_ids_differ(pg_schema, tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate, "connect", lambda: nullcontext(pg_schema))
+    _save(pg_schema, "blk_1", ["first", "second"])
+    sheet = tmp_path / "hand_labels.csv"
+    # claim_id 1 is "first" here, but the sheet says 1 belongs to "second"
+    _sheet(sheet, [[1, "blk_1", "second", "5", "RAW LINE", "no", "why"], [2, "blk_1", "first", "5", "RAW LINE", "", ""]])
+    query = "SELECT c.claim, h.supported, h.labeled_by FROM hand_labels h JOIN claims c USING (claim_id)"
+    assert evaluate.import_labels(sheet, "tester") == 1
+    assert pg_schema.execute(query).fetchall() == [("second", False, "tester")]
+    # the committed copy has no raw log lines and gives the same labels back
+    copy = tmp_path / "hand_labels.json"
+    assert "RAW LINE" not in copy.read_text()
+    pg_schema.execute("DELETE FROM hand_labels")
+    assert evaluate.import_labels(copy, "ignored") == 1
+    assert pg_schema.execute(query).fetchall() == [("second", False, "tester")]
+
+
+def test_label_without_a_matching_claim_is_skipped(pg_schema, tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate, "connect", lambda: nullcontext(pg_schema))
+    sheet = tmp_path / "hand_labels.csv"
+    _sheet(sheet, [[1, "blk_9", "gone", "5", "", "yes", ""]])
+    assert evaluate.import_labels(sheet, "tester") == 0
+
+
+def test_filled_sheet_is_not_overwritten(tmp_path):
+    sheet = tmp_path / "hand_labels.csv"
+    evaluate.refuse_to_overwrite_filled(sheet, evaluate.LABEL_COLUMN)  # missing file is fine
+    _sheet(sheet, [[1, "blk_1", "c", "5", "", "", ""]])
+    evaluate.refuse_to_overwrite_filled(sheet, evaluate.LABEL_COLUMN)  # blank sheet is fine
+    _sheet(sheet, [[1, "blk_1", "c", "5", "", "yes", ""]])
+    with pytest.raises(FileExistsError):
+        evaluate.refuse_to_overwrite_filled(sheet, evaluate.LABEL_COLUMN)

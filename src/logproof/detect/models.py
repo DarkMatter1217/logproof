@@ -4,7 +4,6 @@ PCA (with the SPE / Q-statistic threshold) and Isolation Forest."""
 from __future__ import annotations
 
 import numpy as np
-from scipy import stats
 from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin
 from sklearn.decomposition import PCA
 from sklearn.ensemble import IsolationForest
@@ -80,6 +79,18 @@ class IForestDetector(BaseEstimator, ClassifierMixin):
         return (self.model_.predict(X) == -1).astype(int)
 
 
+def count_vectors(seqs: list[list[int]], template_ids: list[int]) -> np.ndarray:
+    """One row per session: how often each template occurs. Unknown templates are left out."""
+    col = {t: i for i, t in enumerate(template_ids)}
+    X = np.zeros((len(seqs), len(template_ids)), dtype=np.float32)
+    for r, seq in enumerate(seqs):
+        for t in seq:
+            c = col.get(t)
+            if c is not None:
+                X[r, c] += 1
+    return X
+
+
 def build_models(seed: int) -> dict[str, tuple[object, bool]]:
     """name -> (estimator, uses_labels)."""
     return {
@@ -101,5 +112,3 @@ def anomaly_score(model, X) -> np.ndarray:
             pass
     return model.decision_function(X)
 
-
-__all__ = ["anomaly_score", "build_models", "stats"]

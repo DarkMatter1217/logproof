@@ -92,9 +92,7 @@ def load_loghub_templates(path: Path) -> list[tuple[str, re.Pattern[str]]]:
 
 
 def match_loghub(content: str, patterns: list[tuple[str, re.Pattern[str]]]) -> str | None:
-    hits = [event for event, pattern in patterns if pattern.match(content)]
-    if not hits:
-        return None
     # Several Loghub templates can match one line (for example E9 and E6 overlap);
     # the longest template is the most specific one.
-    return max(hits, key=lambda e: len(next(p.pattern for ev, p in patterns if ev == e)))
+    hits = [(event, len(pattern.pattern)) for event, pattern in patterns if pattern.match(content)]
+    return max(hits, key=lambda h: h[1])[0] if hits else None
