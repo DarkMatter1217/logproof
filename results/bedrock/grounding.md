@@ -2,7 +2,7 @@
 
 Produced by `logproof evaluate`. Model: `qwen.qwen3-32b` (bedrock-mantle), prompt v1, 100 failed sessions caught by the decision tree on the chronological test split.
 
-A claim is one sentence. Plain claims are checked against the whole session; cited claims against the lines they cite. "Shown" means what a reader would see: the checked variants hide claims the checker does not support.
+A claim is one sentence. Plain claims are checked against the whole session, cited claims against the lines they cite. "Shown" counts the claims a reader would see. The checked variants hide claims the checker does not support.
 
 | Variant | Claims generated | Claims shown | Supported (of generated) | Supported (of shown) | Unsupported shown per explanation | Explanations with at least one shown claim |
 |---|---|---|---|---|---|---|

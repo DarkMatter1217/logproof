@@ -14,8 +14,6 @@ again. The latest decision wins. Remaining open sessions are scored at the end
 of the replay.
 """
 
-from __future__ import annotations
-
 import logging
 import time
 from dataclasses import dataclass, field
@@ -33,9 +31,23 @@ from logproof.templates import load_miner
 log = logging.getLogger(__name__)
 FLUSH_EVERY = 2000  # lines between database writes
 
+SAVE_SESSIONS_SQL = """
+INSERT INTO stream_sessions (block_id, first_line_id, last_line_id, n_lines, score, flagged, closed_log_ts, decision_ms)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (block_id) DO UPDATE
+SET last_line_id = EXCLUDED.last_line_id, n_lines = EXCLUDED.n_lines, score = EXCLUDED.score,
+    flagged = EXCLUDED.flagged, closed_log_ts = EXCLUDED.closed_log_ts, closed_at = now()
+"""
+SAVE_STATUS_SQL = """
+UPDATE stream_status
+SET lines_read = %s, last_line_id = %s, sessions_closed = %s, sessions_flagged = %s,
+    rate_actual = %s, mean_decision_ms = %s, current_log_ts = %s, updated_at = now()
+WHERE id = 1
+"""
+
 
 @dataclass
-class OpenSession:
+class Session:
     first_line_id: int
     last_line_id: int
     last_ts: datetime
@@ -48,6 +60,8 @@ class WorkerStats:
     closed: int = 0
     flagged: int = 0
     decision_ms_total: float = 0.0
+    last_line_id: int | None = None
+    last_ts: datetime | None = None
     started: float = field(default_factory=time.monotonic)
 
     @property
@@ -64,89 +78,55 @@ def run_worker(rate: float = 500.0, start: int = 1, limit: int | None = None,
     settings = get_settings()
     miner = load_miner(ensure_local(settings.drain_state_path))
     detector = load_detector()
-    open_sessions: dict[str, OpenSession] = {}
-    history: dict[str, OpenSession] = {}  # full history per block, kept after it goes quiet
-    flagged_blocks: set[str] = set()
     stats = WorkerStats()
-    pending: list[tuple] = []
     idle = timedelta(seconds=idle_seconds)
-    current_ts: datetime | None = None
-    last_line_id = None
+    history: dict[str, Session] = {}  # every block seen so far, with all its lines
+    waiting: dict[str, Session] = {}  # the blocks in `history` that have lines not scored yet
+    flagged_blocks: set[str] = set()
+
+    def score_and_save(blocks: list[str]) -> None:
+        """Score these blocks in one model call, then write them and the worker's progress to the database."""
+        sessions = [waiting.pop(b) for b in blocks]
+        started = time.perf_counter()
+        results = detector.score_many([s.templates for s in sessions])
+        ms_each = (time.perf_counter() - started) * 1000 / max(len(blocks), 1)
+        rows = []
+        for block_id, s, (score, flagged) in zip(blocks, sessions, results, strict=True):
+            if flagged:
+                flagged_blocks.add(block_id)
+            else:
+                flagged_blocks.discard(block_id)
+            rows.append((block_id, s.first_line_id, s.last_line_id, len(s.templates), score, flagged, s.last_ts, ms_each))
+        stats.closed += len(rows)
+        stats.flagged = len(flagged_blocks)
+        stats.decision_ms_total += ms_each * len(rows)
+        with conn.cursor() as cur:
+            cur.executemany(SAVE_SESSIONS_SQL, rows)
+        conn.execute(SAVE_STATUS_SQL, (stats.lines, stats.last_line_id, stats.closed, stats.flagged, stats.rate,
+                                       stats.mean_decision_ms, stats.last_ts))
+        conn.commit()
+        metrics.emit({"LinesPerSecond": stats.rate, "SessionsFlagged": stats.flagged,
+                      "DecisionMs": stats.mean_decision_ms}, {"Service": "worker"})
 
     with connect() as conn:
-        conn.execute("TRUNCATE stream_sessions")
-        conn.execute(
-            "INSERT INTO stream_status (id, running, rate_target) VALUES (1, true, %s) "
-            "ON CONFLICT (id) DO UPDATE SET running = true, lines_read = 0, sessions_closed = 0, "
-            "sessions_flagged = 0, rate_target = EXCLUDED.rate_target, started_at = now(), updated_at = now()",
-            (rate,),
-        )
+        conn.execute("TRUNCATE stream_sessions, stream_status")
+        conn.execute("INSERT INTO stream_status (id, running, rate_target) VALUES (1, true, %s)", (rate,))
         conn.commit()
-
-        def close_many(items: list[tuple[str, OpenSession]]) -> None:
-            """Score a batch of quiet sessions in one model call."""
-            if not items:
-                return
-            t0 = time.perf_counter()
-            results = detector.score_many([sess.templates for _, sess in items])
-            ms_each = (time.perf_counter() - t0) * 1000 / len(items)
-            for (block_id, sess), (score, flagged) in zip(items, results, strict=True):
-                stats.closed += 1
-                if flagged:
-                    flagged_blocks.add(block_id)
-                else:
-                    flagged_blocks.discard(block_id)
-                stats.decision_ms_total += ms_each
-                pending.append((block_id, sess.first_line_id, sess.last_line_id, len(sess.templates), score,
-                                flagged, sess.last_ts, ms_each))
-            stats.flagged = len(flagged_blocks)
-
-        def flush() -> None:
-            if pending:
-                with conn.cursor() as cur:
-                    cur.executemany(
-                        "INSERT INTO stream_sessions (block_id, first_line_id, last_line_id, n_lines, score, flagged, "
-                        "closed_log_ts, decision_ms) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (block_id) DO UPDATE "
-                        "SET last_line_id = EXCLUDED.last_line_id, n_lines = EXCLUDED.n_lines, score = EXCLUDED.score, "
-                        "flagged = EXCLUDED.flagged, closed_log_ts = EXCLUDED.closed_log_ts, closed_at = now()",
-                        pending,
-                    )
-                pending.clear()
-            conn.execute(
-                "UPDATE stream_status SET lines_read = %s, last_line_id = %s, sessions_closed = %s, "
-                "sessions_flagged = %s, rate_actual = %s, mean_decision_ms = %s, current_log_ts = %s, "
-                "updated_at = now() WHERE id = 1",
-                (stats.lines, last_line_id, stats.closed, stats.flagged, stats.rate, stats.mean_decision_ms,
-                 current_ts),
-            )
-            conn.commit()
-            metrics.emit({"LinesPerSecond": stats.rate, "SessionsFlagged": stats.flagged,
-                          "DecisionMs": stats.mean_decision_ms}, {"Service": "worker"})
-
         try:
             for line_id, raw in replay(iter_raw_lines(settings.log_source, start=start, limit=limit), rate):
                 line = parse_line(line_id, raw)
-                template_id = miner.match(line.content)
-                current_ts = line.ts
-                last_line_id = line_id
-                sess = open_sessions.get(line.block_id)
-                if sess is None:
-                    sess = history.get(line.block_id)
-                    if sess is None:
-                        sess = history[line.block_id] = OpenSession(line_id, line_id, line.ts)
-                    open_sessions[line.block_id] = sess
-                sess.last_line_id, sess.last_ts = line_id, line.ts
-                sess.templates.append(template_id)
+                session = history.get(line.block_id)
+                if session is None:
+                    session = history[line.block_id] = Session(line_id, line_id, line.ts)
+                waiting[line.block_id] = session
+                session.last_line_id, session.last_ts = line_id, line.ts
+                session.templates.append(miner.match(line.content))
                 stats.lines += 1
+                stats.last_line_id, stats.last_ts = line_id, line.ts
                 if stats.lines % FLUSH_EVERY == 0:
-                    cutoff = current_ts - idle
-                    quiet = [b for b, s in open_sessions.items() if s.last_ts < cutoff]
-                    close_many([(b, open_sessions.pop(b)) for b in quiet])
-                    flush()
+                    score_and_save([b for b, s in waiting.items() if s.last_ts < line.ts - idle])
         finally:
-            close_many(list(open_sessions.items()))
-            open_sessions.clear()
-            flush()
+            score_and_save(list(waiting))
             conn.execute("UPDATE stream_status SET running = false, updated_at = now() WHERE id = 1")
             conn.commit()
     log.info("replayed %s lines at %.0f lines/s, %s sessions closed, %s flagged, mean decision %.3f ms",

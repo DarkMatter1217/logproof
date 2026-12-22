@@ -25,8 +25,8 @@
       "explanations_timed": 21,
       "latency_ms_per_timed_explanation": 13909.619047619048,
       "cost_usd_per_explanation": 0.0,
-      "estimated_true_supported_shown_rate": 0.4441379310344821,
-      "estimated_unsupported_shown_per_explanation": 1.9343999999999986
+      "estimated_true_supported_shown_rate": 0.4441379310344828,
+      "estimated_unsupported_shown_per_explanation": 1.9344
     },
     "cited": {
       "explanations": 100,
@@ -49,8 +49,8 @@
       "explanations_timed": 22,
       "latency_ms_per_timed_explanation": 21447.863636363636,
       "cost_usd_per_explanation": 0.0,
-      "estimated_true_supported_shown_rate": 0.4640848806366044,
-      "estimated_unsupported_shown_per_explanation": 2.0203999999999986
+      "estimated_true_supported_shown_rate": 0.46408488063660475,
+      "estimated_unsupported_shown_per_explanation": 2.0204000000000004
     },
     "cited_checked": {
       "explanations": 100,
@@ -73,8 +73,8 @@
       "explanations_timed": 0,
       "latency_ms_per_timed_explanation": null,
       "cost_usd_per_explanation": 0.0,
-      "estimated_true_supported_shown_rate": 0.7199999999999991,
-      "estimated_unsupported_shown_per_explanation": 0.49280000000000124
+      "estimated_true_supported_shown_rate": 0.72,
+      "estimated_unsupported_shown_per_explanation": 0.4928
     },
     "cited_repaired": {
       "explanations": 100,
@@ -97,8 +97,8 @@
       "explanations_timed": 60,
       "latency_ms_per_timed_explanation": 26671.816666666666,
       "cost_usd_per_explanation": 0.0,
-      "estimated_true_supported_shown_rate": 0.7199999999999991,
-      "estimated_unsupported_shown_per_explanation": 0.708400000000002
+      "estimated_true_supported_shown_rate": 0.72,
+      "estimated_unsupported_shown_per_explanation": 0.7084
     }
   },
   "checker_quality": {
@@ -106,16 +106,6 @@
     "labeled_by": [
       "the author"
     ],
-    "per_verdict": {
-      "supported": {
-        "n": 25,
-        "labelled_supported_rate": 0.72
-      },
-      "unsupported": {
-        "n": 25,
-        "labelled_supported_rate": 0.24
-      }
-    },
     "precision": 0.72,
     "rejection_precision": 0.76,
     "recall_weighted": 0.7707034728406056,
@@ -151,10 +141,6 @@
         "rejected_n": 8,
         "rejected_agree": 4
       }
-    },
-    "rate": {
-      "supported": 0.72,
-      "unsupported": 0.24
     },
     "group_rate": {
       "supported": 0.72,

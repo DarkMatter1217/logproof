@@ -1,11 +1,9 @@
 """Result files in results/: ingest report, SQL query output, hand-check sheet, streaming replay."""
 
-from __future__ import annotations
-
 import csv
 import random
-import re
 from decimal import Decimal
+from itertools import takewhile
 from pathlib import Path
 
 from logproof.config import PROJECT_DIR, get_settings
@@ -15,9 +13,18 @@ from logproof.templates import load_loghub_templates, match_loghub
 QUERY_FILE = PROJECT_DIR / "sql" / "queries.sql"
 
 
-def _results_dir() -> Path:
-    path = get_settings().results_dir
-    path.mkdir(parents=True, exist_ok=True)
+def table(header: list[str], rows) -> list[str]:
+    """The lines of a Markdown table."""
+    def line(cells):
+        return "| " + " | ".join(str(c) for c in cells) + " |"
+    return [line(header), "|" + "---|" * len(header), *map(line, rows)]
+
+
+def write_result(name: str, lines: list[str]) -> Path:
+    """Write a file in results/ and return its path."""
+    path = get_settings().results_dir / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n")
     return path
 
 
@@ -34,53 +41,46 @@ def refuse_to_overwrite_filled(path: Path, column: str) -> None:
 
 
 def write_ingest_report(report) -> Path:
-    settings = get_settings()
     with connect() as conn:
         templates = conn.execute(
             "SELECT template_id, n_lines, loghub_event, template FROM templates ORDER BY template_id"
         ).fetchall()
-        label_counts = dict(conn.execute("SELECT label, count(*) FROM labels GROUP BY label").fetchall())
+        labels = dict(conn.execute("SELECT label, count(*) FROM labels GROUP BY label").fetchall())
 
-    lines = [
+    template_rows = []
+    for template_id, n_lines, event, template in templates:
+        hits = report.template_to_loghub.get(template_id, {})
+        detail = ", ".join(f"{k} x{v}" for k, v in sorted(hits.items())) if len(hits) > 1 else (event or "none")
+        template_rows.append((template_id, f"{n_lines:,}", detail, f"`{_fmt(template)}`"))
+    covered = {event for _, _, event, _ in templates if event and event != "none"}
+    return write_result("ingest_report.md", [
         "# Ingest report",
         "",
         "Produced by `logproof ingest`. Numbers come straight from Postgres.",
         "",
-        "| Check | Value |",
-        "|---|---|",
-        f"| Lines loaded | {report.lines:,} |",
-        f"| Drain3 templates | {report.templates} |",
-        f"| Label rows (anomaly_label.csv) | {report.labels:,} |",
-        f"| Label file: Normal / Anomaly | {label_counts.get('Normal', 0):,} / {label_counts.get('Anomaly', 0):,} |",
-        f"| Sessions built | {report.sessions:,} |",
-        f"| Sessions: Normal / Anomaly | {report.normal:,} / {report.anomaly:,} |",
-        f"| Blocks in the log with no label | {report.blocks_without_label:,} |",
-        f"| Labels with no lines in the log | {report.labels_without_lines:,} |",
-        f"| Time taken | {report.seconds:.0f} s |",
+        *table(["Check", "Value"], [
+            ("Lines loaded", f"{report.lines:,}"),
+            ("Drain3 templates", report.templates),
+            ("Label rows (anomaly_label.csv)", f"{report.labels:,}"),
+            ("Label file: Normal / Anomaly", f"{labels.get('Normal', 0):,} / {labels.get('Anomaly', 0):,}"),
+            ("Sessions built", f"{report.sessions:,}"),
+            ("Sessions: Normal / Anomaly", f"{report.normal:,} / {report.anomaly:,}"),
+            ("Blocks in the log with no label", f"{report.blocks_without_label:,}"),
+            ("Labels with no lines in the log", f"{report.labels_without_lines:,}"),
+            ("Time taken", f"{report.seconds:.0f} s"),
+        ]),
         "",
         "## Templates and the Loghub cross-check",
         "",
         "Each Drain3 template was compared with Loghub's 29 hand-made templates on up to "
         "50 sample lines. `Loghub match` shows which Loghub event those lines fall under.",
         "",
-        "| ID | Lines | Loghub match | Drain3 template |",
-        "|---|---|---|---|",
-    ]
-    for template_id, n_lines, event, template in templates:
-        hits = report.template_to_loghub.get(template_id, {})
-        detail = ", ".join(f"{k} x{v}" for k, v in sorted(hits.items())) if len(hits) > 1 else (event or "none")
-        safe = template.replace("|", "\\|")
-        lines.append(f"| {template_id} | {n_lines:,} | {detail} | `{safe}` |")
-    covered = sorted({e for _, _, e, _ in templates if e and e != "none"}, key=lambda e: int(e[1:]))
-    lines += [
+        *table(["ID", "Lines", "Loghub match", "Drain3 template"], template_rows),
         "",
         f"Loghub events covered by at least one Drain3 template: {len(covered)} of 29.",
         "",
-        f"Data folder: `{settings.data_dir.name}`",
-    ]
-    path = _results_dir() / "ingest_report.md"
-    path.write_text("\n".join(lines) + "\n")
-    return path
+        f"Data folder: `{get_settings().data_dir.name}`",
+    ])
 
 
 # ---------------------------------------------------------------------------
@@ -88,22 +88,13 @@ def write_ingest_report(report) -> Path:
 
 
 def parse_queries(text: str) -> list[tuple[str, str, str]]:
-    """Split queries.sql into (name, description, sql) using the '-- name:' markers."""
-    blocks = re.split(r"^-- name: ", text, flags=re.MULTILINE)[1:]
+    """Split queries.sql into (name, description, sql) at the '-- name:' lines."""
     out = []
-    for block in blocks:
-        lines = block.splitlines()
-        name = lines[0].strip()
-        desc = []
-        body_start = 1
-        for i, line in enumerate(lines[1:], start=1):
-            if line.startswith("--"):
-                desc.append(line[2:].strip())
-            else:
-                body_start = i
-                break
-        sql = "\n".join(lines[body_start:]).strip().rstrip(";")
-        out.append((name, " ".join(desc), sql))
+    for block in text.split("\n-- name: ")[1:]:
+        name, *rest = block.splitlines()
+        comments = list(takewhile(lambda line: line.startswith("--"), rest))
+        description = " ".join(line[2:].strip() for line in comments)
+        out.append((name.strip(), description, "\n".join(rest[len(comments):]).strip().rstrip(";")))
     return out
 
 
@@ -116,18 +107,14 @@ def _fmt(value) -> str:
 
 
 def run_queries() -> Path:
-    out = ["# SQL query results", "", "Produced by `logproof queries` from `sql/queries.sql`.", ""]
+    out = ["# SQL query results", "", "Produced by `logproof queries` from `sql/queries.sql`."]
     with connect() as conn:
-        for name, desc, sql in parse_queries(QUERY_FILE.read_text()):
-            cur = conn.execute(sql)
-            cols = [c.name for c in cur.description]
-            rows = cur.fetchall()
-            out += [f"## {name}", "", desc, "", "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
-            out += ["| " + " | ".join(_fmt(v) for v in row) + " |" for row in rows]
-            out.append("")
-    path = _results_dir() / "sql_queries.md"
-    path.write_text("\n".join(out))
-    return path
+        for name, description, sql in parse_queries(QUERY_FILE.read_text()):
+            result = conn.execute(sql)
+            columns = [c.name for c in result.description]
+            rows = [[_fmt(value) for value in row] for row in result]
+            out += ["", f"## {name}", "", description, "", *table(columns, rows)]
+    return write_result("sql_queries.md", out)
 
 
 def write_handcheck_sheet(n: int = 200) -> Path:
@@ -148,7 +135,8 @@ def write_handcheck_sheet(n: int = 200) -> Path:
             "FROM lines l JOIN templates t USING (template_id) WHERE l.line_id = ANY(%s) ORDER BY l.line_id",
             (ids,),
         ).fetchall()
-    path = _results_dir() / "handcheck_200_lines.csv"
+    path = settings.results_dir / "handcheck_200_lines.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
     refuse_to_overwrite_filled(path, "hand_ok")
     agree = 0
     with path.open("w", newline="") as handle:
@@ -183,26 +171,22 @@ def write_stream_report(stats: dict, idle_seconds: float, rate: float) -> Path:
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-    lines = [
+    return write_result("streaming.md", [
         "# Streaming replay",
         "",
         "Produced by `logproof replay`. The worker reads HDFS.log, parses each line, finds its template with the "
         "saved Drain3 model, and scores a block with the chronological decision tree each time the block goes quiet "
         f"for {idle_seconds:.0f} s of log time. Measured on this machine, not on AWS.",
         "",
-        "| Measure | Value |",
-        "|---|---|",
-        f"| Target rate | {'as fast as possible' if rate <= 0 else f'{rate:,.0f} lines/s'} |",
-        f"| Lines replayed | {stats['lines']:,} |",
-        f"| Throughput (parse + template + score + store) | {stats['lines_per_second']:,.0f} lines/s |",
-        f"| Mean time to score a session once it goes quiet | {mean_ms or 0:.3f} ms |",
-        f"| Sessions scored | {n:,} |",
-        f"| Streaming precision / recall / F1 against the labels | {precision:.3f} / {recall:.3f} / {f1:.3f} |",
+        *table(["Measure", "Value"], [
+            ("Target rate", "as fast as possible" if rate <= 0 else f"{rate:,.0f} lines/s"),
+            ("Lines replayed", f"{stats['lines']:,}"),
+            ("Throughput (parse + template + score + store)", f"{stats['lines_per_second']:,.0f} lines/s"),
+            ("Mean time to score a session once it goes quiet", f"{mean_ms or 0:.3f} ms"),
+            ("Sessions scored", f"{n:,}"),
+            ("Streaming precision / recall / F1 against the labels", f"{precision:.3f} / {recall:.3f} / {f1:.3f}"),
+        ]),
         "",
-        "Streaming scores use the whole log, so most sessions were also in the detector's training half. "
-        "They show that the streaming path gives the same decisions as the batch path, not how well the model generalises "
-        "(see detection.md for that).",
-    ]
-    path = _results_dir() / "streaming.md"
-    path.write_text("\n".join(lines) + "\n")
-    return path
+        "This run covers the whole log, and half of these sessions were in the detector's training data. The scores "
+        "show that streaming and batch give the same decisions. For scores on new data see [detection.md](detection.md).",
+    ])

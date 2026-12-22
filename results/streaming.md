@@ -11,4 +11,4 @@ Produced by `logproof replay`. The worker reads HDFS.log, parses each line, find
 | Sessions scored | 575,061 |
 | Streaming precision / recall / F1 against the labels | 0.998 / 0.998 / 0.998 |
 
-Streaming scores use the whole log, so most sessions were also in the detector's training half. They show that the streaming path gives the same decisions as the batch path, not how well the model generalises (see detection.md for that).
+This run covers the whole log, and half of these sessions were in the detector's training data. The scores show that streaming and batch give the same decisions. For scores on new data see [detection.md](detection.md).

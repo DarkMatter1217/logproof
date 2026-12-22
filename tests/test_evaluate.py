@@ -51,8 +51,8 @@ def test_no_hand_labels_means_no_quality_and_no_estimate(monkeypatch):
     assert "estimated_true_supported_shown_rate" not in m["variants"]["plain"]
 
 
-def _metrics(monkeypatch, rows, tmp_path=None):
-    settings = SimpleNamespace(results_dir=tmp_path, llm_price_input_per_mtok=1.0, llm_price_output_per_mtok=2.0)
+def _metrics(monkeypatch, rows):
+    settings = SimpleNamespace(llm_price_input_per_mtok=1.0, llm_price_output_per_mtok=2.0)
     monkeypatch.setattr(evaluate, "get_settings", lambda: settings)
     monkeypatch.setattr(evaluate, "connect", lambda: nullcontext(None))
     monkeypatch.setattr(evaluate, "_load_claims", lambda conn, model, blocks: rows)
@@ -74,7 +74,7 @@ def test_estimates_correct_the_checker_with_hand_labels(monkeypatch):
 
 
 def test_report_shows_the_corrected_columns(monkeypatch, tmp_path):
-    m = _metrics(monkeypatch, ROWS, tmp_path)
+    m = _metrics(monkeypatch, ROWS)
     assert not list(tmp_path.iterdir())  # computing the numbers writes nothing
     text = evaluate.write_grounding_report(m).read_text()
     assert "Estimated unsupported shown per explanation" in text
@@ -83,19 +83,19 @@ def test_report_shows_the_corrected_columns(monkeypatch, tmp_path):
     assert (tmp_path / "grounding.json").exists()
 
 
-def test_cached_answers_do_not_pull_the_llm_time_down(monkeypatch, tmp_path):
+def test_cached_answers_do_not_pull_the_llm_time_down(monkeypatch):
     cached = {**_row(5, "plain", 10, "supported", True), "latency_ms": 0}
-    m = _metrics(monkeypatch, [*ROWS, cached], tmp_path)
+    m = _metrics(monkeypatch, [*ROWS, cached])
     assert m["variants"]["plain"]["explanations"] == 2
     assert m["variants"]["plain"]["explanations_timed"] == 1
     assert m["variants"]["plain"]["latency_ms_per_timed_explanation"] == 1000
     assert "| 1.0 s (1) |" in evaluate.write_grounding_report(m).read_text()
 
 
-def test_variant_without_its_own_call_has_no_time(monkeypatch, tmp_path):
+def test_variant_without_its_own_call_has_no_time(monkeypatch):
     own = {"cited_checked": {"latency_ms": 0, "input_tokens": 0, "output_tokens": 0}, "cited": {"latency_ms": 0}}
     rows = [{**r, **own.get(r["variant"], {})} for r in ROWS]
-    m = _metrics(monkeypatch, rows, tmp_path)
+    m = _metrics(monkeypatch, rows)
     assert m["variants"]["cited_checked"]["latency_ms_per_timed_explanation"] is None
     text = evaluate.write_grounding_report(m).read_text()
     assert "| Cited + checker | 1 | 0 | 1 | 100.0% | 0 | 0 | 0 | no extra call |" in text

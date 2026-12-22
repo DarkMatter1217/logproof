@@ -1,27 +1,22 @@
 """Command line entry point: `uv run logproof --help`."""
 
-from __future__ import annotations
-
 import json
 import logging
+from dataclasses import asdict
 
 import typer
 
 app = typer.Typer(add_completion=False, help="LogProof: grounded root-cause explanations for HDFS logs.")
 
 
-def _setup_logging(verbose: bool) -> None:
+@app.callback()
+def main(verbose: bool = typer.Option(False, "--verbose", "-v")) -> None:
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     for noisy in ("httpx", "drain3", "botocore", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
-
-
-@app.callback()
-def main(verbose: bool = typer.Option(False, "--verbose", "-v")) -> None:
-    _setup_logging(verbose)
 
 
 @app.command()
@@ -31,9 +26,10 @@ def ingest(limit: int = typer.Option(None, help="Only load the first N lines (fo
     from logproof.reports import write_ingest_report
 
     report = run_ingest(limit=limit)
-    path = write_ingest_report(report)
-    typer.echo(json.dumps({k: v for k, v in report.__dict__.items() if k != "template_to_loghub"}, indent=2))
-    typer.echo(f"report written to {path}")
+    numbers = asdict(report)
+    del numbers["template_to_loghub"]  # long, and in the written report
+    typer.echo(json.dumps(numbers, indent=2))
+    typer.echo(f"written to {write_ingest_report(report)}")
 
 
 @app.command()

@@ -5,8 +5,6 @@
     lines + labels -> sessions (one row per block)
 """
 
-from __future__ import annotations
-
 import csv
 import logging
 import time
@@ -23,7 +21,6 @@ from logproof.templates import TemplateMinerCache, load_loghub_templates, match_
 
 log = logging.getLogger(__name__)
 
-LINE_COLUMNS = ("line_id", "ts", "pid", "level", "component", "content", "block_id", "template_id")
 SAMPLES_PER_TEMPLATE = 50
 
 
@@ -49,32 +46,30 @@ def reset_tables(conn: psycopg.Connection) -> None:
     conn.commit()
 
 
-def load_lines(conn: psycopg.Connection, settings: Settings, limit: int | None = None) -> tuple[int, TemplateMinerCache, dict]:
+def load_lines(conn: psycopg.Connection, settings: Settings,
+               limit: int | None = None) -> tuple[int, TemplateMinerCache, dict]:
     """Stream every line into Postgres and train Drain3 on the way."""
     settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    if settings.drain_state_path.exists():
-        settings.drain_state_path.unlink()
+    settings.drain_state_path.unlink(missing_ok=True)
     miner = TemplateMinerCache(settings.drain_state_path)
     samples: dict[int, list[str]] = defaultdict(list)
 
     conn.execute("DROP INDEX IF EXISTS lines_block_idx")
     count = 0
     started = time.monotonic()
-    with conn.cursor() as cur:
-        with cur.copy(f"COPY lines ({', '.join(LINE_COLUMNS)}) FROM STDIN") as copy:
-            for line_id, raw in iter_raw_lines(settings.log_source, limit=limit):
-                line = parse_line(line_id, raw)
-                template_id = miner.add(line.content)
-                if len(samples[template_id]) < SAMPLES_PER_TEMPLATE:
-                    samples[template_id].append(line.content)
-                copy.write_row(
-                    (line.line_id, line.ts, line.pid, line.level, line.component,
-                     line.content, line.block_id, template_id)
-                )
-                count += 1
-                if count % 1_000_000 == 0:
-                    rate = count / (time.monotonic() - started)
-                    log.info("loaded %s lines (%.0f lines/s)", f"{count:,}", rate)
+    copy_sql = "COPY lines (line_id, ts, pid, level, component, content, block_id, template_id) FROM STDIN"
+    with conn.cursor() as cur, cur.copy(copy_sql) as copy:
+        for line_id, raw in iter_raw_lines(settings.log_source, limit=limit):
+            line = parse_line(line_id, raw)
+            template_id = miner.add(line.content)
+            if len(samples[template_id]) < SAMPLES_PER_TEMPLATE:
+                samples[template_id].append(line.content)
+            copy.write_row((line.line_id, line.ts, line.pid, line.level, line.component,
+                            line.content, line.block_id, template_id))
+            count += 1
+            if count % 1_000_000 == 0:
+                rate = count / (time.monotonic() - started)
+                log.info("loaded %s lines (%.0f lines/s)", f"{count:,}", rate)
     log.info("building index on lines(block_id, line_id)")
     conn.execute("CREATE INDEX lines_block_idx ON lines (block_id, line_id)")
     conn.commit()
@@ -103,13 +98,12 @@ def load_templates(conn: psycopg.Connection, settings: Settings, miner: Template
 
 
 def load_labels(conn: psycopg.Connection, settings: Settings) -> int:
-    count = 0
-    with conn.cursor() as cur:
-        with cur.copy("COPY labels (block_id, label) FROM STDIN") as copy:
-            with settings.label_path.open(newline="") as handle:
-                for row in csv.DictReader(handle):
-                    copy.write_row((row["BlockId"], row["Label"]))
-                    count += 1
+    copy_sql = "COPY labels (block_id, label) FROM STDIN"
+    with settings.label_path.open(newline="") as handle, conn.cursor() as cur:
+        with cur.copy(copy_sql) as copy:
+            for row in csv.DictReader(handle):
+                copy.write_row((row["BlockId"], row["Label"]))
+        count = cur.rowcount
     conn.commit()
     return count
 
@@ -134,24 +128,20 @@ GROUP BY l.block_id
 def build_sessions(conn: psycopg.Connection, report: IngestReport) -> None:
     conn.execute("SET LOCAL work_mem = '512MB'")
     conn.execute(BUILD_SESSIONS_SQL)
-    row = conn.execute(
+    report.sessions, report.normal, report.anomaly = conn.execute(
         "SELECT count(*), count(*) FILTER (WHERE NOT is_anomaly), count(*) FILTER (WHERE is_anomaly) FROM sessions"
     ).fetchone()
-    report.sessions, report.normal, report.anomaly = row
-    report.blocks_without_label = conn.execute(
-        "SELECT count(DISTINCT block_id) FROM lines l WHERE NOT EXISTS "
-        "(SELECT 1 FROM labels lb WHERE lb.block_id = l.block_id)"
-    ).fetchone()[0]
-    report.labels_without_lines = conn.execute(
-        "SELECT count(*) FROM labels lb WHERE NOT EXISTS "
-        "(SELECT 1 FROM sessions s WHERE s.block_id = lb.block_id)"
-    ).fetchone()[0]
+    # EXCEPT keeps the block IDs that are only in the first table
+    report.blocks_without_label, report.labels_without_lines = conn.execute(
+        "SELECT (SELECT count(*) FROM (SELECT block_id FROM lines EXCEPT SELECT block_id FROM labels) AS a), "
+        "(SELECT count(*) FROM (SELECT block_id FROM labels EXCEPT SELECT block_id FROM sessions) AS b)"
+    ).fetchone()
     conn.execute("ANALYZE sessions")
     conn.commit()
 
 
-def run_ingest(limit: int | None = None, settings: Settings | None = None) -> IngestReport:
-    settings = settings or get_settings()
+def run_ingest(limit: int | None = None) -> IngestReport:
+    settings = get_settings()
     report = IngestReport()
     started = time.monotonic()
     with connect() as conn:

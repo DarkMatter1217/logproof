@@ -2,7 +2,7 @@
 
 Produced by `logproof evaluate`. Model: `qwen3.5:9b` (ollama), prompt v1, 100 failed sessions caught by the decision tree on the chronological test split.
 
-A claim is one sentence. Plain claims are checked against the whole session; cited claims against the lines they cite. "Shown" means what a reader would see: the checked variants hide claims the checker does not support.
+A claim is one sentence. Plain claims are checked against the whole session, cited claims against the lines they cite. "Shown" counts the claims a reader would see. The checked variants hide claims the checker does not support.
 
 | Variant | Claims generated | Claims shown | Supported (of generated) | Supported (of shown) | Unsupported shown per explanation | Explanations with at least one shown claim |
 |---|---|---|---|---|---|---|
@@ -33,7 +33,7 @@ Cost uses $0 per million input tokens and $0 per million output tokens (settings
 | Recall, weighted by how common each verdict is | 77.1% | not computed |
 | Raw agreement on the labelled sample | 74.0% | 60% to 84% |
 
-The same agreement per variant. The groups are very small, so read these as a hint, not a result.
+The same agreement per variant. These groups are very small, so they only give a hint.
 
 | Claims from | Checker says supported, labeller agrees | Checker rejects, labeller agrees |
 |---|---|---|

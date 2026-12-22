@@ -2,7 +2,9 @@
 
 import io
 
-from logproof.replay import iter_raw_lines, replay, split_lines
+from botocore.response import StreamingBody
+
+from logproof.replay import iter_raw_lines, replay
 from logproof.templates import UNKNOWN_TEMPLATE, TemplateMinerCache
 
 
@@ -64,12 +66,13 @@ RAW = (b"081109 203518 143 INFO dfs.DataNode$DataXceiver: Receiving block blk_1 
 
 
 class FakeS3:
-    def __init__(self):
+    def __init__(self, content=RAW):
+        self.content = content
         self.asked = None
 
     def get_object(self, Bucket, Key):
         self.asked = (Bucket, Key)
-        return {"Body": io.BytesIO(RAW)}
+        return {"Body": StreamingBody(io.BytesIO(self.content), len(self.content))}
 
 
 def test_s3_and_local_file_give_identical_lines_and_ids(tmp_path):
@@ -83,8 +86,11 @@ def test_s3_and_local_file_give_identical_lines_and_ids(tmp_path):
     assert list(iter_raw_lines("s3://b/k", start=2, limit=1, s3_client=FakeS3())) == list(iter_raw_lines(path, 2, 1))
 
 
-def test_lines_cut_across_chunks_are_put_back_together():
-    for size in (1, 7, 50, 10_000):
-        assert list(split_lines(io.BytesIO(RAW), chunk_size=size)) == RAW.decode().splitlines(keepends=True)
+def test_s3_lines_cut_across_download_chunks_are_put_back_together():
+    # Lines are read 1 MiB at a time. Try every place the cut can fall in the first line and its \r\n.
+    for padding in range(1024 * 1024 - 120, 1024 * 1024 + 2):
+        content = b"x" * padding + b"\r\n" + RAW
+        lines = [line for _, line in iter_raw_lines("s3://b/k", start=2, s3_client=FakeS3(content))]
+        assert lines == RAW.decode().splitlines(keepends=True)
     # a last line without a line ending is kept
-    assert list(split_lines(io.BytesIO(b"a\r\nb"), chunk_size=2)) == ["a\r\n", "b"]
+    assert [line for _, line in iter_raw_lines("s3://b/k", s3_client=FakeS3(b"a\r\nb"))] == ["a\r\n", "b"]

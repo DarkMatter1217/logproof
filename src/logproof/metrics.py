@@ -6,57 +6,50 @@ by the log agent, with no extra API calls (and no extra cost per call).
 Locally the same lines just appear in the logs.
 """
 
-from __future__ import annotations
-
 import json
-import sys
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 
 NAMESPACE = "LogProof"
 _lock = threading.Lock()
 _latencies: deque[float] = deque(maxlen=5000)
-_counters: dict[str, float] = {"requests": 0, "errors": 0, "llm_input_tokens": 0, "llm_output_tokens": 0,
-                               "claims_unsupported_generated": 0, "claims_generated": 0}
+_counters = Counter(requests=0, errors=0, llm_input_tokens=0, llm_output_tokens=0,
+                    claims_unsupported_generated=0, claims_generated=0)
 
 
-def emit(metrics: dict[str, float], dimensions: dict[str, str] | None = None, units: dict[str, str] | None = None) -> None:
-    dims = dimensions or {"Service": "api"}
+def emit(metrics: dict[str, float], dimensions: dict[str, str], units: dict[str, str] | None = None) -> None:
+    units = units or {}
     payload = {
         "_aws": {
             "Timestamp": int(time.time() * 1000),
             "CloudWatchMetrics": [{
                 "Namespace": NAMESPACE,
-                "Dimensions": [list(dims)],
-                "Metrics": [{"Name": k, "Unit": (units or {}).get(k, "None")} for k in metrics],
+                "Dimensions": [list(dimensions)],
+                "Metrics": [{"Name": k, "Unit": units.get(k, "None")} for k in metrics],
             }],
         },
-        **dims,
+        **dimensions,
         **metrics,
     }
-    sys.stdout.write(json.dumps(payload) + "\n")
-    sys.stdout.flush()
+    print(json.dumps(payload), flush=True)
 
 
 def record_request(path: str, latency_ms: float, error: bool) -> None:
     with _lock:
         _latencies.append(latency_ms)
-        _counters["requests"] += 1
-        _counters["errors"] += int(error)
+        _counters.update(requests=1, errors=int(error))  # a Counter adds these to what is there
     emit({"Latency": latency_ms, "Errors": int(error)}, {"Service": "api", "Route": path},
          {"Latency": "Milliseconds", "Errors": "Count"})
 
 
 def record_explanation(input_tokens: int, output_tokens: int, generated: int, unsupported: int) -> None:
     with _lock:
-        _counters["llm_input_tokens"] += input_tokens
-        _counters["llm_output_tokens"] += output_tokens
-        _counters["claims_generated"] += generated
-        _counters["claims_unsupported_generated"] += unsupported
+        _counters.update(llm_input_tokens=input_tokens, llm_output_tokens=output_tokens,
+                         claims_generated=generated, claims_unsupported_generated=unsupported)
     rate = unsupported / generated if generated else 0.0
     emit({"LLMInputTokens": input_tokens, "LLMOutputTokens": output_tokens, "UnsupportedClaimRate": rate},
-         units={"LLMInputTokens": "Count", "LLMOutputTokens": "Count", "UnsupportedClaimRate": "None"})
+         {"Service": "api"}, {"LLMInputTokens": "Count", "LLMOutputTokens": "Count"})
 
 
 def summary() -> dict:
@@ -65,7 +58,7 @@ def summary() -> dict:
         counters = dict(_counters)
 
     def pct(p: float):
-        return None if not lat else lat[min(len(lat) - 1, int(round(p * (len(lat) - 1))))]
+        return lat[round(p * (len(lat) - 1))] if lat else None
 
     gen = counters["claims_generated"]
     return {

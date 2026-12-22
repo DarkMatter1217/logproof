@@ -8,8 +8,6 @@ Every call goes through CachedClient, so the same request is never sent twice
 (NFR6: LLM answers cached).
 """
 
-from __future__ import annotations
-
 import hashlib
 import json
 import logging
@@ -17,9 +15,11 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from typing import Protocol
 
 import httpx
+from psycopg.rows import class_row
 
 from logproof.config import Settings, get_settings
 
@@ -64,16 +64,10 @@ class OllamaClient:
         }
         if schema is not None:
             body["format"] = schema
-        started = time.monotonic()
         resp = httpx.post(self.url, json=body, timeout=self.timeout)
         resp.raise_for_status()
         data = resp.json()
-        return LLMResponse(
-            text=data["message"]["content"],
-            input_tokens=data.get("prompt_eval_count"),
-            output_tokens=data.get("eval_count"),
-            latency_ms=int((time.monotonic() - started) * 1000),
-        )
+        return LLMResponse(data["message"]["content"], data.get("prompt_eval_count"), data.get("eval_count"))
 
 
 class BedrockMantleClient:
@@ -99,28 +93,29 @@ class BedrockMantleClient:
         self.url = f"https://bedrock-mantle.{settings.aws_region}.api.aws/v1/chat/completions"
         self.temperature = settings.llm_temperature
         self.seed = settings.llm_seed
-        self._http = httpx.Client(transport=transport, timeout=settings.llm_timeout_s)
+        self._http = httpx.Client(transport=transport, timeout=settings.llm_timeout_s, auth=self._add_key)
         if token_provider is None:
             from aws_bedrock_token_generator import provide_token
 
-            region = settings.aws_region
-
-            def token_provider() -> str:
-                return provide_token(region=region, expiry=self.TOKEN_LIFETIME)
+            token_provider = partial(provide_token, region=settings.aws_region, expiry=self.TOKEN_LIFETIME)
         self._token_provider = token_provider
 
+    def _add_key(self, request: httpx.Request) -> httpx.Request:
+        """httpx calls this for every request. Signing a new key each time is local and fast,
+        and a long run never outlives its key or the login behind it."""
+        request.headers["Authorization"] = f"Bearer {self._token_provider()}"
+        return request
+
     def _post(self, body: dict) -> httpx.Response:
-        for attempt in range(self.MAX_RATE_LIMIT_RETRIES + 1):
-            # A fresh key per request: signing is local and fast, and a long run
-            # never outlives its key or the login behind it.
-            headers = {"Authorization": f"Bearer {self._token_provider()}"}
-            resp = self._http.post(self.url, json=body, headers=headers)
-            if resp.status_code != 429 or attempt == self.MAX_RATE_LIMIT_RETRIES:
-                return resp
+        resp = self._http.post(self.url, json=body)
+        for attempt in range(self.MAX_RATE_LIMIT_RETRIES):
+            if resp.status_code != 429:
+                break
             wait = min(float(resp.headers.get("retry-after", 2 ** attempt)), 30.0)
             log.warning("%s rate limit, waiting %.0f s", self.provider, wait)
             time.sleep(wait)
-        raise AssertionError("unreachable")
+            resp = self._http.post(self.url, json=body)
+        return resp
 
     def complete(self, system: str, user: str, schema: dict | None = None) -> LLMResponse:
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -128,7 +123,6 @@ class BedrockMantleClient:
                       "seed": self.seed, "max_tokens": 2048}
         if schema is not None:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "claims", "schema": schema}}
-        started = time.monotonic()
         resp = self._post(body)
         if schema is not None and resp.status_code == 400:
             log.warning("%s %s rejected structured output, using JSON mode", self.provider, self.model)
@@ -139,12 +133,8 @@ class BedrockMantleClient:
         resp.raise_for_status()
         data = resp.json()
         usage = data.get("usage") or {}
-        return LLMResponse(
-            text=data["choices"][0]["message"].get("content") or "",
-            input_tokens=usage.get("prompt_tokens"),
-            output_tokens=usage.get("completion_tokens"),
-            latency_ms=int((time.monotonic() - started) * 1000),
-        )
+        text = data["choices"][0]["message"].get("content") or ""
+        return LLMResponse(text, usage.get("prompt_tokens"), usage.get("completion_tokens"))
 
 
 class FakeClient:
@@ -159,7 +149,7 @@ class FakeClient:
 
     def complete(self, system: str, user: str, schema: dict | None = None) -> LLMResponse:
         self.calls.append((system, user, schema))
-        return LLMResponse(text=self.answers.pop(0), input_tokens=len(user) // 4, output_tokens=50, latency_ms=1)
+        return LLMResponse(self.answers.pop(0), input_tokens=len(user) // 4, output_tokens=50)
 
 
 def cache_key(provider: str, model: str, system: str, user: str, schema: dict | None, settings: Settings) -> str:
@@ -171,7 +161,7 @@ def cache_key(provider: str, model: str, system: str, user: str, schema: dict | 
 
 
 class CachedClient:
-    """Wraps any client and stores answers in the llm_cache table."""
+    """Wraps any client: times each call and stores the answer in the llm_cache table."""
 
     def __init__(self, inner: LLMClient, conn=None, settings: Settings | None = None):
         self.inner = inner
@@ -183,14 +173,15 @@ class CachedClient:
     def complete(self, system: str, user: str, schema: dict | None = None) -> LLMResponse:
         key = cache_key(self.provider, self.model, system, user, schema, self.settings)
         if self.conn is not None:
-            row = self.conn.execute(
-                "SELECT response, input_tokens, output_tokens, latency_ms FROM llm_cache WHERE cache_key = %s",
-                (key,),
+            stored = self.conn.cursor(row_factory=class_row(LLMResponse)).execute(
+                "SELECT response AS text, input_tokens, output_tokens, latency_ms, true AS cached "
+                "FROM llm_cache WHERE cache_key = %s", (key,),
             ).fetchone()
-            if row:
-                return LLMResponse(text=row[0], input_tokens=row[1], output_tokens=row[2],
-                                   latency_ms=row[3], cached=True)
+            if stored:
+                return stored
+        started = time.monotonic()
         resp = self.inner.complete(system, user, schema)
+        resp.latency_ms = int((time.monotonic() - started) * 1000)
         if self.conn is not None:
             self.conn.execute(
                 "INSERT INTO llm_cache (cache_key, provider, model, request, response, input_tokens, "
@@ -205,10 +196,7 @@ class CachedClient:
 
 def make_client(settings: Settings | None = None, conn=None) -> CachedClient:
     settings = settings or get_settings()
-    if settings.llm_provider == "ollama":
-        inner: LLMClient = OllamaClient(settings)
-    elif settings.llm_provider == "bedrock-mantle":
-        inner = BedrockMantleClient(settings)
-    else:
+    clients = {"ollama": OllamaClient, "bedrock-mantle": BedrockMantleClient}
+    if settings.llm_provider not in clients:
         raise ValueError(f"unknown LLM provider {settings.llm_provider!r}")
-    return CachedClient(inner, conn=conn, settings=settings)
+    return CachedClient(clients[settings.llm_provider](settings), conn=conn, settings=settings)

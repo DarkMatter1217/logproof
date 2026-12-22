@@ -1,8 +1,7 @@
 """Small Postgres helpers."""
 
-from __future__ import annotations
-
 import psycopg
+from psycopg.rows import dict_row
 
 from logproof.config import DEFAULT_DATABASE_URL, DEFAULT_READER_DATABASE_URL, PROJECT_DIR, get_settings
 
@@ -26,6 +25,11 @@ def connect_reader() -> psycopg.Connection:
     conn = psycopg.connect(reader_url())
     conn.read_only = True
     return conn
+
+
+def fetch_dicts(conn: psycopg.Connection, sql: str, params: tuple = ()) -> list[dict]:
+    """Run a query and return each row as a dict, so columns are read by name."""
+    return conn.cursor(row_factory=dict_row).execute(sql, params).fetchall()
 
 
 def apply_schema(conn: psycopg.Connection) -> None:

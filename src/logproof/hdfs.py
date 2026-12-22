@@ -6,8 +6,6 @@ A line looks like this (Loghub field names in brackets):
     [Date] [Time] [Pid] [Level] [Component]:          [Content]
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -36,19 +34,12 @@ class LogLine:
 
 def parse_ts(date: str, time: str) -> datetime:
     """Turn YYMMDD and HHMMSS into a datetime (HDFS_v1 is from 2008)."""
-    return datetime(
-        2000 + int(date[0:2]),
-        int(date[2:4]),
-        int(date[4:6]),
-        int(time[0:2]),
-        int(time[2:4]),
-        int(time[4:6]),
-    )
+    return datetime.fromisoformat(f"20{date}T{time}")
 
 
 def extract_block_id(content: str) -> str | None:
     match = BLOCK_RE.search(content)
-    return match.group(0) if match else None
+    return match[0] if match else None
 
 
 def parse_line(line_id: int, raw: str) -> LogLine:
@@ -61,15 +52,7 @@ def parse_line(line_id: int, raw: str) -> LogLine:
     block_id = extract_block_id(content)
     if block_id is None:
         raise ParseError(f"line {line_id} has no block ID")
-    return LogLine(
-        line_id=line_id,
-        ts=parse_ts(date, time),
-        pid=int(pid),
-        level=level,
-        component=component,
-        content=content,
-        block_id=block_id,
-    )
+    return LogLine(line_id, parse_ts(date, time), int(pid), level, component, content, block_id)
 
 
 def mask_content(content: str) -> str:

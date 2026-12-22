@@ -21,6 +21,7 @@ import numpy as np
 
 from logproof.config import get_settings
 from logproof.db import connect_reader
+from logproof.reports import table, write_result
 
 
 def measure(client: httpx.Client, bodies: list[dict]) -> dict:
@@ -55,17 +56,19 @@ def main() -> None:
         results = {name: measure(client, bodies) for name, bodies in cases.items()}
 
     machine = f"{platform.system()} {platform.machine()}"
-    lines = ["# API latency", "",
-             f"`scripts/benchmark_api.py` against {args.url} on {machine}. One client, one request at a time.", "",
-             "| POST /analyze | Requests | p50 | p95 | p99 | Max |", "|---|---|---|---|---|---|"]
-    for name, r in results.items():
-        lines.append(f"| {name} | {r['requests']} | {r['p50_ms']:.1f} ms | {r['p95_ms']:.1f} ms | "
-                     f"{r['p99_ms']:.1f} ms | {r['max_ms']:.1f} ms |")
-    lines += ["", "The second row does not include the model. The time of a fresh model answer is in "
-              "[grounding.md](grounding.md)."]
-    (settings.results_dir / "latency.md").write_text("\n".join(lines) + "\n")
-    (settings.results_dir / "latency.json").write_text(json.dumps({"url": args.url, "machine": machine, **results}, indent=2))
-    print("\n".join(lines))
+    rows = [(name, r["requests"], *(f"{r[key]:.1f} ms" for key in ("p50_ms", "p95_ms", "p99_ms", "max_ms")))
+            for name, r in results.items()]
+    write_result("latency.json", [json.dumps({"url": args.url, "machine": machine, **results}, indent=2)])
+    path = write_result("latency.md", [
+        "# API latency",
+        "",
+        f"`scripts/benchmark_api.py` against {args.url} on {machine}. One client, one request at a time.",
+        "",
+        *table(["POST /analyze", "Requests", "p50", "p95", "p99", "Max"], rows),
+        "",
+        "The second row does not include the model. The time of a fresh model answer is in [grounding.md](grounding.md).",
+    ])
+    print(path.read_text())
 
 
 if __name__ == "__main__":

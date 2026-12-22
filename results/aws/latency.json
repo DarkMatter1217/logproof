@@ -1,0 +1,36 @@
+{
+  "where": "API on ECS Fargate (1 vCPU, 2 GB, ARM) in us-west-2, database on RDS db.t4g.micro, 2026-12-21",
+  "measured_from_laptop_over_internet": {
+    "machine": "Darwin arm64",
+    "Detection only": {
+      "requests": 500,
+      "p50_ms": 138.64762500452343,
+      "p95_ms": 191.20116845297161,
+      "p99_ms": 246.30920999654336,
+      "max_ms": 353.9042919874191
+    },
+    "With explanation, model answers cached": {
+      "requests": 100,
+      "p50_ms": 235.059791491949,
+      "p95_ms": 301.3731794912018,
+      "p99_ms": 342.16609324212214,
+      "max_ms": 399.5911670208443
+    }
+  },
+  "timed_by_the_app": {
+    "Detection only": {
+      "requests": 500,
+      "p50_ms": 53.6,
+      "p95_ms": 62.4,
+      "p99_ms": 135.0,
+      "max_ms": 222.0
+    },
+    "With explanation, model answers cached": {
+      "requests": 100,
+      "p50_ms": 149.9,
+      "p95_ms": 173.8,
+      "p99_ms": 233.6,
+      "max_ms": 314.0
+    }
+  }
+}

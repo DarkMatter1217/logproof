@@ -1,15 +1,12 @@
 """Settings for LogProof, read from environment variables or a .env file."""
 
-from __future__ import annotations
-
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The project root that holds pyproject.toml
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-
 
 DEFAULT_DATABASE_URL = "postgresql://logproof:logproof@localhost:5433/logproof"
 DEFAULT_READER_DATABASE_URL = "postgresql://logproof_reader:reader@localhost:5433/logproof"
@@ -55,12 +52,8 @@ class Settings(BaseSettings):
     seed: int = 7
 
     @property
-    def log_path(self) -> Path:
-        return self.data_dir / "HDFS.log"
-
-    @property
     def log_source(self) -> str | Path:
-        return self.log_uri or self.log_path
+        return self.log_uri or self.data_dir / "HDFS.log"
 
     @property
     def label_path(self) -> Path:
@@ -75,6 +68,6 @@ class Settings(BaseSettings):
         return self.artifacts_dir / "drain3_state.bin"
 
 
-@lru_cache
+@cache
 def get_settings() -> Settings:
     return Settings()

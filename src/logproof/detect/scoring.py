@@ -1,10 +1,7 @@
 """Load the trained detector and score sessions (used by the API and the replay worker)."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
-from functools import lru_cache
-from pathlib import Path
+from functools import cache
 
 import joblib
 
@@ -34,11 +31,9 @@ class Detector:
         return [(float(s), bool(p)) for s, p in zip(scores, preds, strict=True)]
 
 
-@lru_cache
-def load_detector(name: str = DEFAULT_MODEL, models_dir: Path | None = None) -> Detector:
-    path = (models_dir or get_settings().artifacts_dir / "models") / f"{name}.joblib"
-    if models_dir is None:
-        ensure_local(path)
+@cache
+def load_detector(name: str = DEFAULT_MODEL) -> Detector:
+    path = ensure_local(get_settings().artifacts_dir / "models" / f"{name}.joblib")
     if not path.exists():
         raise FileNotFoundError(f"no trained model at {path}; run `logproof train` first")
     bundle = joblib.load(path)

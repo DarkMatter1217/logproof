@@ -1,8 +1,6 @@
 """The detectors. Same family as loglizer: logistic regression, decision tree,
 PCA (with the SPE / Q-statistic threshold) and Isolation Forest."""
 
-from __future__ import annotations
-
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin
 from sklearn.decomposition import PCA
@@ -105,10 +103,7 @@ def build_models(seed: int) -> dict[str, tuple[object, bool]]:
 
 
 def anomaly_score(model, X) -> np.ndarray:
+    """Higher means more likely a failure. Models without probabilities give their own score."""
     if hasattr(model, "predict_proba"):
-        try:
-            return model.predict_proba(X)[:, 1]
-        except AttributeError:
-            pass
+        return model.predict_proba(X)[:, 1]
     return model.decision_function(X)
-

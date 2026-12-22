@@ -10,7 +10,6 @@ dependencies = [
     "fastapi>=0.168.0",
     "httpx>=0.29.0",
     "numpy>=1.26.4",
-    "pandas>=2.3.3",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
     "scikit-learn>=1.9.1",
@@ -46,7 +45,7 @@ line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "SIM", "C4"]
 ignore = [
     "E501",  # long log lines and SQL strings read better unwrapped
     "B008",  # typer.Option in defaults is how typer works

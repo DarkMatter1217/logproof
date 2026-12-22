@@ -6,8 +6,6 @@ same cluster, so a small cache skips the Drain3 tree search for repeats. The
 result is the same as feeding every line to Drain3, only faster.
 """
 
-from __future__ import annotations
-
 import csv
 import re
 from collections import Counter

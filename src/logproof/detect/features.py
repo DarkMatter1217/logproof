@@ -1,11 +1,8 @@
 """Session features and train/test splits for the detectors (FR5)."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 import numpy as np
-import pandas as pd
 
 from logproof.db import connect
 from logproof.detect.models import count_vectors
@@ -28,14 +25,13 @@ def load_sessions() -> SessionData:
         rows = conn.execute(
             "SELECT block_id, first_ts, first_line_id, is_anomaly, event_seq FROM sessions"
         ).fetchall()
-    X = count_vectors([seq for *_, seq in rows], template_ids)
-    frame = pd.DataFrame(rows, columns=["block_id", "first_ts", "first_line_id", "is_anomaly", "event_seq"])
+    block_ids, first_ts, first_line_ids, is_anomaly, sequences = zip(*rows, strict=True)
     return SessionData(
-        block_ids=frame.block_id.to_numpy(),
-        first_ts=frame.first_ts.to_numpy(),
-        first_line_id=frame.first_line_id.to_numpy(),
-        y=frame.is_anomaly.astype(int).to_numpy(),
-        X=X,
+        block_ids=np.array(block_ids, dtype=object),
+        first_ts=np.array(first_ts, dtype="datetime64[s]"),
+        first_line_id=np.array(first_line_ids),
+        y=np.array(is_anomaly, dtype=int),
+        X=count_vectors(sequences, template_ids),
         template_ids=template_ids,
     )
 

@@ -11,14 +11,14 @@ Produced by `logproof train`. Features: event counts per block from the Drain3 t
 
 ## Splits
 
-| | Random | Chronological |
+| Measure | Random | Chronological |
 |---|---|---|
 | Train sessions | 287,530 | 287,530 |
 | Test sessions | 287,531 | 287,531 |
 | Failure rate in train | 2.93% | 3.54% |
 | Failure rate in test | 2.93% | 2.32% |
 | Test sessions whose exact event counts also appear in train | 99.95% | 99.75% |
-| Train ends / test starts | mixed | 2008-11-11T02:38:12.000000000 / 2008-11-11T02:38:12.000000000 |
+| Train ends / test starts | mixed | 2008-11-11 02:38:12 / 2008-11-11 02:38:12 |
 
 ## Scores on test sessions never seen in training
 
